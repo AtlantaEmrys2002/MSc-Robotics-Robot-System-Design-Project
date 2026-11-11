@@ -23,7 +23,7 @@ colcon build --symlink-install && source install/setup.bash
 ros2 launch leo_task_scheduler mock_mission.launch.py rviz:=true
 ```
 
-`rviz:=true` 会同时打开 RViz（不需要看画面时可以去掉）。默认用 explore_lite 探索；加 `explorer:=legacy` 可以换回旧的 Python 探索器，方便对比。
+`rviz:=true` 会同时打开 RViz（不需要看画面时可以去掉）。`layout:=l_shape` 或 `layout:=irregular` 换成 L 形或不规则（斜墙、有凹口）的场地，默认 `square`。机器人事先都不知道场地形状。默认用 explore_lite 探索；加 `explorer:=legacy` 可以换回旧的 Python 探索器，方便对比。
 
 另开一个终端：
 
@@ -76,6 +76,7 @@ ros2 topic echo /explore_coverage/status       # 探索状态（第几遍、覆�
 
 - 场地 8 × 8 m，四周是墙（雷达扫得到，和实际场地一样），起点在地图原点、朝 +x；探索器**不知道**场地大小（不设 `bounds`），边界完全靠雷达扫到的网；场地里有几堵墙，挡住了从起点看过去的部分积木（A19、C3）；
 - 三块积木放在展台上，三个箱子在起点附近，没有排成一条直线（C4）；
+- **地图不提前加载**：模拟世界自己知道整个场地（不然没法模拟），但发布到 `/map` 的只有雷达到目前为止扫到的部分，外加一圈未知格子，并且随着探索不断变大，和 slam_toolbox 一样。场地的大小、形状、边界在哪，机器人都只能从这张逐渐扩展的地图里得知；
 - 雷达：12 m 射线投射；摄像头：2.5 m、朝前 80°，有遮挡判断，按 5 Hz 在 `/perception/detections` 上发布检测结果（机器人坐标系）；
 - 假 Nav2：目标点在空地并且有路可走，就用 A* 规划绕墙路线，沿折线开过去（0.5 m/s）；目标点在障碍物里、或者被围住没有路，就失败。新目标会顶替正在执行的旧目标，和 Nav2 的行为一样；
 - 假机械臂：按颜色找最近的积木或同色箱子，0.6 m 以内才会成功（真实机械臂也是靠近后重新识别，所以不依赖调度器的 ID）。

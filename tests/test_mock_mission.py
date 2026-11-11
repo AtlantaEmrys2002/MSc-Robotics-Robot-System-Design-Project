@@ -30,8 +30,9 @@ MOCK_APPROACH = ApproachConfig(arm_x_m=0.30, keepout_radius_m=0.25)
 
 
 def lidar_map(world):
-    return Grid(world.width, world.height, world.resolution,
-                world.origin_x, world.origin_y, tuple(world.map_data()))
+    """What SLAM would publish: only the part seen so far, growing during the mission."""
+    ox, oy, width, height, data = world.slam_map()
+    return Grid(width, height, world.resolution, ox, oy, tuple(data))
 
 
 def run_mission(world, max_steps=3000, camera_coverage=True, repeat_search=True,
@@ -77,7 +78,7 @@ def run_mission(world, max_steps=3000, camera_coverage=True, repeat_search=True,
             parking = Pose(approach.x, approach.y, approach.yaw)
             try:
                 if track.kind == 'block':
-                    s.submit(Target(track.ident, track.color, Pose(track.x, track.y, 0),
+                    s.submit(Target(track.ident, track.ident, Pose(track.x, track.y, 0),
                                     parking))
                     log.append(('found', track.ident, track.color))
                 else:

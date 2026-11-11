@@ -10,11 +10,17 @@ jobs:
       matrix:
         explorer: [explore_lite, legacy]
         still_camera: [false]
+        layout: [square]
         include:
           # Bins are only reported while the robot stands still, so they are not seen on
           # the way back and the look-around at the start area (WAITING_FOR_BIN) is used.
           - explorer: explore_lite
             still_camera: true
+            layout: square
+          # Arena of another shape (the robot is never told the shape).
+          - explorer: explore_lite
+            still_camera: false
+            layout: irregular
     defaults:
       run:
         shell: bash
@@ -33,12 +39,12 @@ jobs:
           source /opt/ros/jazzy/setup.bash
           colcon build --packages-up-to leo_task_scheduler explore_lite \
             --event-handlers console_direct+
-      - name: Mock mission end to end (${{ matrix.explorer }}, still camera ${{ matrix.still_camera }})
+      - name: Mock mission end to end (${{ matrix.explorer }}, still camera ${{ matrix.still_camera }}, ${{ matrix.layout }})
         run: |
           source /opt/ros/jazzy/setup.bash
           source install/setup.bash
           export ROS_DOMAIN_ID=42
-          ros2 launch leo_task_scheduler mock_mission.launch.py explorer:=${{ matrix.explorer }} \
+          ros2 launch leo_task_scheduler mock_mission.launch.py explorer:=${{ matrix.explorer }} layout:=${{ matrix.layout }} \
             > launch.log 2>&1 &
           LAUNCH=$!
           if [ "${{ matrix.still_camera }}" = true ]; then
@@ -61,6 +67,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: mock-mission-log-${{ matrix.explorer }}-still-${{ matrix.still_camera }}
+          name: mock-mission-log-${{ matrix.explorer }}-still-${{ matrix.still_camera }}-${{ matrix.layout }}
           path: launch.log
           if-no-files-found: ignore

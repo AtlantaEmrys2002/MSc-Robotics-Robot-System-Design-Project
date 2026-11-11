@@ -73,7 +73,7 @@ def run_mission(world, coverage=True, repeat_search=False, return_home=False,
             parking = Pose(approach.x, approach.y, approach.yaw)
             try:
                 if track.kind == 'block':
-                    s.submit(Target(track.ident, track.color, Pose(track.x, track.y, 0),
+                    s.submit(Target(track.ident, track.ident, Pose(track.x, track.y, 0),
                                     parking))
                 else:
                     s.register_bin(Bin(track.color, Pose(track.x, track.y, 0), parking))
@@ -134,6 +134,27 @@ class ExploreLiteMissionTests(unittest.TestCase):
         self.assertEqual(s.outcome, 'all_delivered')
         self.assertTrue(all(t.delivered for t in world.things if t.kind == 'block'))
         self.assertGreater(lite.goals, 0)
+
+    def test_map_starts_small_and_grows(self):
+        # No map is loaded: at the start the robot only has what the lidar sees from there.
+        world = World(layout='irregular', lidar_range=4.0)
+        start = lidar_map(world)
+        full = world.width * world.height
+        self.assertLess(start.width * start.height, full)
+        s, gate, lite, log = run_mission(world)
+        end = lidar_map(world)
+        self.assertGreater(end.width * end.height, start.width * start.height)
+        self.assertEqual(s.outcome, 'all_delivered')
+
+    def test_l_shaped_and_irregular_arenas(self):
+        # The real arena need not be a rectangle; the robot is never told its shape.
+        for layout in ('l_shape', 'irregular'):
+            with self.subTest(layout=layout):
+                world = World(layout=layout)
+                self.assertEqual(world.visible(), [])            # nothing visible at start
+                s, gate, lite, log = run_mission(world)
+                self.assertEqual((s.state, s.outcome), ('COMPLETED', 'all_delivered'),
+                                 s.snapshot())
 
     def test_explore_lite_on_the_lidar_map_alone_misses_blocks(self):
         # Why the gate exists: with the plain SLAM map explore_lite stops once the lidar

@@ -297,7 +297,7 @@ class PerceptionBridgeTests(unittest.TestCase):
         n = self.make()
         n.on_detections(self.detections(type_='Bin', h=16.0, n=2))
         n.on_detections(self.detections(type_='Cube', h=13.0, x=2.0, n=2))
-        self.assertEqual(list(n.tracker.bins), ['hue_016'])
+        self.assertEqual([b.color for b in n.tracker.bins.values()], ['hue_016'])
         self.assertEqual(n.tracker.blocks[0].color, 'hue_016')  # same group as its bin
 
     def test_unstamped_detections_use_latest_tf(self):

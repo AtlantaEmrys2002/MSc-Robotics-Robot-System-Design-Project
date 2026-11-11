@@ -113,13 +113,17 @@ class TrackerTests(unittest.TestCase):
         self.assertEqual(self.t.due_reports(11.0), [track])
 
     def test_bin_reported_until_accepted_and_when_moved(self):
-        track = self.feed('bin', 'blue', -0.6, 0.8)
-        self.assertEqual(self.t.due_reports(1.0), [track])
-        self.t.mark_reported(track, 1.0, accepted=True)
+        # A bin is sent under the colour of a block that goes into it.
+        block = self.feed('block', 'blue', 3.0, 0.0)
+        self.t.mark_reported(block, 0.5, accepted=True)
+        self.feed('bin', 'blue', -0.6, 0.8)
+        (entry,) = self.t.due_reports(1.0)
+        self.assertEqual((entry.kind, entry.color, entry.alias_of), ('bin', 'blue_1', 'bin_1'))
+        self.t.mark_reported(entry, 1.0, accepted=True)
         self.assertEqual(self.t.due_reports(10.0), [])
-        for k in range(30):
-            self.t.add('bin', 'blue', -0.6, 1.2, 11.0 + k)
-        self.assertEqual(self.t.due_reports(50.0), [track])
+        for k in range(30):                       # better estimate, 0.15 m further
+            self.t.add('bin', 'blue', -0.6, 0.95, 11.0 + k)
+        self.assertEqual(self.t.due_reports(50.0), [entry])
 
     def test_invalid_input_ignored(self):
         self.assertIsNone(self.t.add('person', 'red', 0, 0, 0))

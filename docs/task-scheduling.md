@@ -64,7 +64,7 @@ flowchart TD
 
 ## 颜色事先未知
 
-积木和箱子的颜色在任务前不知道。视觉报告的是 HSV 数值，由 perception bridge 按色相分组，生成 `hue_014` 这样的颜色标签（见 [perception-bridge.md](perception-bridge.md)）。调度器接受任何颜色标签，积木送到**标签相同**的箱子（不区分大小写、忽略首尾空格）。积木和箱子标签不同时，由 perception bridge 按颜色相似度配对，再把箱子用积木的标签登记一次，调度器这边不用改（见 [perception-bridge.md](perception-bridge.md)）。`colors` 参数只在想限制可接受的标签时才设置。
+积木和箱子的颜色在任务前不知道。视觉报告的是 HSV 数值，由 perception bridge 按色相分组，生成 `hue_014` 这样的颜色标签（见 [perception-bridge.md](perception-bridge.md)）。调度器接受任何颜色标签，积木送到**标签相同**的箱子（不区分大小写、忽略首尾空格）。实际上 perception bridge 给每块积木的颜色字段填的是积木自己的 ID，并按颜色相似度为它选出一个箱子、用同一个 ID 登记，所以颜色事先未知、两种颜色分进同一组也没关系（见 [perception-bridge.md](perception-bridge.md)）。`colors` 参数只在想限制可接受的标签时才设置。
 
 ## 排队太久的积木
 

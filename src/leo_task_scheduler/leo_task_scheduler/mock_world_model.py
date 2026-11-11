@@ -36,6 +36,46 @@ class Thing:
     delivered: bool = False
 
 
+def inside(poly, x, y):
+    """Point-in-polygon (ray casting)."""
+    hit = False
+    for (x0, y0), (x1, y1) in zip(poly, poly[1:] + poly[:1]):
+        if (y0 > y) != (y1 > y) and x < x0 + (y - y0) * (x1 - x0) / (y1 - y0):
+            hit = not hit
+    return hit
+
+
+BINS = (('bin_1', 'purple', -0.7, -0.8, (143.0, 120.0, 100.0)),
+        ('bin_2', 'orange', -0.6, 0.0, (16.0, 170.0, 180.0)),
+        ('bin_3', 'yellow', -0.7, 0.8, (27.0, 150.0, 190.0)))
+
+# Arena shapes. The robot is never told any of this: it only sees what the lidar maps.
+# Each layout: outline polygon (None = the x_min..y_max rectangle), interior walls
+# (x0, x1, y0, y1) and blocks (ident, colour, x, y, hsv, shape). Bins are next to the
+# start in every layout (C4).
+LAYOUTS = {
+    'square': (None,
+               [(2.0, 2.3, -1.5, 3.0), (4.5, 4.8, 2.0, 6.5), (0.9, 1.3, 3.8, 4.2)],
+               [('block_a', 'orange', 3.5, 0.3, (14.0, 210.0, 220.0), 'Cube'),
+                ('block_b', 'purple', 6.0, 5.5, (140.0, 160.0, 130.0), 'Sphere'),
+                ('block_c', 'yellow', 0.3, 5.6, (29.0, 200.0, 230.0), 'Pyramid')]),
+    # L-shaped room: the top-right quarter is outside.
+    'l_shape': ([(-1.2, -1.5), (7.0, -1.5), (7.0, 2.0), (3.0, 2.0), (3.0, 6.5),
+                 (-1.2, 6.5)],
+                [(1.2, 1.5, -1.5, 1.0), (0.5, 2.0, 3.5, 3.8)],
+                [('block_a', 'orange', 5.8, 0.6, (14.0, 210.0, 220.0), 'Cube'),
+                 ('block_b', 'purple', 2.2, 5.6, (140.0, 160.0, 130.0), 'Sphere'),
+                 ('block_c', 'yellow', -0.3, 4.6, (29.0, 200.0, 230.0), 'Pyramid')]),
+    # No right angles, a notch in one side and angled walls.
+    'irregular': ([(-1.2, -1.8), (4.0, -2.2), (6.5, -0.5), (7.0, 3.5), (4.5, 4.0),
+                   (5.5, 6.5), (1.0, 7.0), (-1.5, 4.0)],
+                  [(2.0, 2.3, -1.0, 2.5), (3.0, 4.2, 5.0, 5.3)],
+                  [('block_a', 'orange', 5.6, 1.5, (14.0, 210.0, 220.0), 'Cube'),
+                   ('block_b', 'purple', 3.4, 6.1, (140.0, 160.0, 130.0), 'Sphere'),
+                   ('block_c', 'yellow', -0.4, 4.4, (29.0, 200.0, 230.0), 'Pyramid')]),
+}
+
+
 @dataclass
 class World:
     # Arena = inside of the walls, map frame (the start pose is the origin, facing +x).
@@ -49,8 +89,16 @@ class World:
     camera_fov_deg: float = 80.0  # forward-looking camera, like the real one
     robot: list = field(default_factory=lambda: [0.0, 0.0, 0.0])
     things: list = field(default_factory=list)
+    layout: str = 'square'        # see LAYOUTS
 
     def __post_init__(self):
+        if self.layout not in LAYOUTS:
+            raise ValueError('layout must be one of ' + ', '.join(LAYOUTS))
+        self.outline = LAYOUTS[self.layout][0]
+        if self.outline is not None:     # grid around the polygon
+            xs = [p[0] for p in self.outline]
+            ys = [p[1] for p in self.outline]
+            self.x_min, self.x_max, self.y_min, self.y_max = min(xs), max(xs), min(ys), max(ys)
         margin = 0.5
         self.origin_x = self.x_min - margin
         self.origin_y = self.y_min - margin
@@ -61,13 +109,18 @@ class World:
         self._inflated = {}
         for i in range(self.width * self.height):
             x, y = self.center(i % self.width, i // self.width)
-            if not (self.x_min <= x <= self.x_max and self.y_min <= y <= self.y_max):
+            if not self.in_arena(x, y):
                 self.truth[i] = OCCUPIED        # arena walls and everything outside them
         if not self.things:
             self.default_layout()
         self.reveal()
 
     # ----- layout ----------------------------------------------------------------------
+
+    def in_arena(self, x, y):
+        if self.outline is None:
+            return self.x_min <= x <= self.x_max and self.y_min <= y <= self.y_max
+        return inside(self.outline, x, y)
 
     def box(self, x0, x1, y0, y1):
         self._inflated = {}
@@ -77,23 +130,18 @@ class World:
                 self.truth[i] = OCCUPIED
 
     def default_layout(self):
+        _, walls, blocks = LAYOUTS[self.layout]
         # Walls / obstacles that hide parts of the arena from the start (A19, C3).
-        self.box(2.0, 2.3, -1.5, 3.0)
-        self.box(4.5, 4.8, 2.0, 6.5)
-        self.box(0.9, 1.3, 3.8, 4.2)
+        for wall in walls:
+            self.box(*wall)
         # Blocks on podiums; colour names are deliberately not red/green/blue.
         # Colours are measured as HSV; the robot never sees these names.
-        for ident, color, x, y, hsv, shape in (
-                ('block_a', 'orange', 3.5, 0.3, (14.0, 210.0, 220.0), 'Cube'),
-                ('block_b', 'purple', 6.0, 5.5, (140.0, 160.0, 130.0), 'Sphere'),
-                ('block_c', 'yellow', 0.3, 5.6, (29.0, 200.0, 230.0), 'Pyramid')):
+        for ident, color, x, y, hsv, shape in blocks:
             self.things.append(Thing(ident, color, x, y, 'block', hsv, shape))
             self.box(x - 0.15, x + 0.15, y - 0.15, y + 0.15)
         # Bins close together next to the start point, not in a perfect line (C4).
         # Matte bins: same hue as their blocks, lower saturation/brightness.
-        for ident, color, x, y, hsv in (('bin_1', 'purple', -0.7, -0.8, (143.0, 120.0, 100.0)),
-                                        ('bin_2', 'orange', -0.6, 0.0, (16.0, 170.0, 180.0)),
-                                        ('bin_3', 'yellow', -0.7, 0.8, (27.0, 150.0, 190.0))):
+        for ident, color, x, y, hsv in BINS:
             self.things.append(Thing(ident, color, x, y, 'bin', hsv, 'Bin'))
             self.box(x - 0.15, x + 0.15, y - 0.15, y + 0.15)
 
@@ -159,11 +207,33 @@ class World:
     def map_data(self):
         return [t if k else UNKNOWN for t, k in zip(self.truth, self.known)]
 
+    def slam_map(self, margin_cells=10):
+        """The map as SLAM publishes it: only the part seen so far (plus a margin of
+        unknown cells), growing as the robot explores, like slam_toolbox's /map.
+
+        Returns (origin_x, origin_y, width, height, data). Nothing about the arena
+        outside what the lidar has seen (its size, shape or walls) is in it.
+        """
+        xs = [i % self.width for i, k in enumerate(self.known) if k]
+        ys = [i // self.width for i, k in enumerate(self.known) if k]
+        if not xs:
+            xs, ys = [self.cell(*self.robot[:2])[0]], [self.cell(*self.robot[:2])[1]]
+        x0, x1 = min(xs) - margin_cells, max(xs) + margin_cells
+        y0, y1 = min(ys) - margin_cells, max(ys) + margin_cells
+        data = []
+        for cy in range(y0, y1 + 1):
+            for cx in range(x0, x1 + 1):
+                if self.in_grid(cx, cy) and self.known[cy * self.width + cx]:
+                    data.append(self.truth[cy * self.width + cx])
+                else:
+                    data.append(UNKNOWN)
+        return (self.origin_x + x0 * self.resolution, self.origin_y + y0 * self.resolution,
+                x1 - x0 + 1, y1 - y0 + 1, data)
+
     def known_fraction(self):
-        inside = [i for i in range(self.width * self.height)
-                  if self.x_min <= self.center(i % self.width, i // self.width)[0] <= self.x_max
-                  and self.y_min <= self.center(i % self.width, i // self.width)[1] <= self.y_max]
-        return sum(self.known[i] for i in inside) / len(inside)
+        cells = [i for i in range(self.width * self.height)
+                 if self.in_arena(*self.center(i % self.width, i // self.width))]
+        return sum(self.known[i] for i in cells) / len(cells)
 
     # ----- perception ------------------------------------------------------------------
 
@@ -190,8 +260,7 @@ class World:
 
     def reachable(self, x, y, robot_radius=0.2):
         """Fake Nav2's only check: the goal pose is inside the arena and clear of obstacles."""
-        return self.x_min < x < self.x_max and self.y_min < y < self.y_max and \
-            self.clearance(x, y, robot_radius)
+        return self.in_arena(x, y) and self.clearance(x, y, robot_radius)
 
     def set_pose(self, x, y, yaw, reveal=True):
         self.robot[:] = [x, y, yaw]

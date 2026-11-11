@@ -49,7 +49,8 @@ class MockWorld(Node):
     def __init__(self):
         super().__init__('mock_world')
         p = self.declare_parameter
-        self.world = World(lidar_range=float(p('lidar_range_m', 12.0).value),
+        self.world = World(layout=p('layout', 'square').value,   # square | l_shape | irregular
+                           lidar_range=float(p('lidar_range_m', 12.0).value),
                            camera_range=float(p('camera_range_m', 2.5).value),
                            camera_fov_deg=float(p('camera_fov_deg', 80.0).value))
         self.base_frame = p('base_frame', 'base_footprint').value
@@ -92,15 +93,16 @@ class MockWorld(Node):
         return self.get_clock().now().to_msg()
 
     def publish_map(self):
+        # Only what the lidar has seen so far; the map grows like slam_toolbox's.
         with self.lock:
-            data = self.world.map_data()
+            ox, oy, width, height, data = self.world.slam_map()
             w = self.world
         msg = OccupancyGrid()
         msg.header.frame_id = 'map'
         msg.header.stamp = self.stamp()
         msg.info.resolution = w.resolution
-        msg.info.width, msg.info.height = w.width, w.height
-        msg.info.origin.position.x, msg.info.origin.position.y = w.origin_x, w.origin_y
+        msg.info.width, msg.info.height = width, height
+        msg.info.origin.position.x, msg.info.origin.position.y = ox, oy
         msg.info.origin.orientation.w = 1.0
         msg.data = data
         self.map_pub.publish(msg)

@@ -42,18 +42,23 @@ class BinMatchingTests(unittest.TestCase):
         self.see(tr, cl, 'bin', (34, 120, 120), -0.6, 0.0)
         self.see(tr, cl, 'bin', (172, 120, 120), -0.6, -0.8)
         tr.update_aliases()
-        targets = {label: (a.x, a.y) for label, a in tr.aliases.items()}
-        self.assertEqual(targets, {'hue_100': (-0.6, 0.8), 'hue_020': (-0.6, 0.0),
-                                   'hue_160': (-0.6, -0.8)})
+        targets = {key: (a.x, a.y) for key, a in tr.aliases.items()}
+        self.assertEqual(targets, {'hue_100_1': (-0.6, 0.8), 'hue_020_1': (-0.6, 0.0),
+                                   'hue_160_1': (-0.6, -0.8)})
         due = [t for t in tr.due_reports(10.0) if t.kind == 'bin']
-        self.assertIn('hue_100', [t.color for t in due])           # sent under block label
+        self.assertIn('hue_100_1', [t.color for t in due])         # sent under block key
 
     def test_white_block_matches_grey_looking_bin(self):
         tr, cl = DetectionTracker(min_hits=2), HueClassifier()
         self.see(tr, cl, 'block', (0, 10, 240), 3.0, 0.0)           # white
         self.see(tr, cl, 'bin', (0, 15, 150), -0.6, 0.0)            # dimmer: "grey"
         tr.update_aliases()
-        self.assertEqual(tr.aliases['white'].alias_of, 'grey')
+        self.assertEqual(tr.aliases, {})          # not sure yet with one bin seen: wait
+        self.see(tr, cl, 'bin', (60, 200, 200), -0.6, 0.8)
+        self.see(tr, cl, 'bin', (120, 200, 200), -0.6, -0.8)
+        tr.update_aliases()                       # all three bins: one-to-one match
+        self.assertEqual(tr.bins['bin_1'].color, 'grey')
+        self.assertEqual(tr.aliases['white_1'].alias_of, 'bin_1')
 
     def test_unclear_match_waits_until_all_bins_are_seen(self):
         tr, cl = DetectionTracker(min_hits=2, alias_max_distance=0.25), HueClassifier()
@@ -62,12 +67,27 @@ class BinMatchingTests(unittest.TestCase):
         tr.update_aliases()
         self.assertEqual(tr.aliases, {})
 
-    def test_same_label_needs_no_alias(self):
+    def test_same_label_bin_is_used(self):
         tr, cl = DetectionTracker(min_hits=2), HueClassifier()
         self.see(tr, cl, 'block', (100, 200, 200), 3.0, 0.0)
         self.see(tr, cl, 'bin', (103, 150, 150), -0.6, 0.0)
         tr.update_aliases()
-        self.assertEqual(tr.aliases, {})
+        self.assertEqual(tr.aliases['hue_100_1'].alias_of, 'bin_1')
+
+    def test_two_bins_with_the_same_label_stay_apart(self):
+        # Orange and yellow can fall into one hue class; their positions keep them apart
+        # and the colour average decides which block goes where.
+        tr, cl = DetectionTracker(min_hits=2), HueClassifier(hue_tolerance=10)
+        self.see(tr, cl, 'bin', (21, 200, 200), -0.6, 0.0)
+        self.see(tr, cl, 'bin', (13, 200, 200), -0.6, 0.8)        # same class as 21
+        self.see(tr, cl, 'bin', (120, 200, 200), -0.6, -0.8)
+        self.see(tr, cl, 'block', (13, 200, 200), 3.0, 0.0)
+        self.see(tr, cl, 'block', (27, 200, 200), 3.0, 2.0)
+        self.see(tr, cl, 'block', (120, 200, 200), 3.0, 4.0)
+        self.assertEqual(len(tr.bins), 3)
+        tr.update_aliases()
+        where = {round(b.feature.hue): tr.aliases[b.ident].alias_of for b in tr.blocks}
+        self.assertEqual(where, {13: 'bin_2', 27: 'bin_1', 120: 'bin_3'})
 
     def test_flickering_label_stays_one_block(self):
         tr = DetectionTracker(min_hits=2)

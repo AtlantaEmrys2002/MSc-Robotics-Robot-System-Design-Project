@@ -59,7 +59,9 @@ class DetectionTracker:
     def __init__(self, assoc_radius_m=0.3, min_hits=3,
                  bin_exclusion_radius_m=0.35, robot_exclusion_radius_m=0.45,
                  report_period_s=3.0, bin_moved_m=0.1, expected_bins=3,
-                 alias_max_distance=0.25, colour_space=(180.0, 255.0, 60.0)):
+                 alias_max_distance=0.25, alias_sure_distance=0.08,
+                 colour_space=(180.0, 255.0, 60.0),
+                 bin_assoc_radius_m=0.2):
         if assoc_radius_m <= 0 or min_hits < 1:
             raise ValueError('Invalid tracker parameters')
         self.assoc_radius = assoc_radius_m
@@ -69,12 +71,16 @@ class DetectionTracker:
         self.report_period = report_period_s
         self.bin_moved = bin_moved_m
         self.blocks = []
-        self.bins = {}            # colour -> Track
-        self.bin_reported = {}    # colour -> (x, y) last position accepted by the scheduler
+        self.bin_assoc = bin_assoc_radius_m
+        self.bins = {}            # 'bin_1', 'bin_2', ... -> Track (one per physical bin)
+        self.bin_reported = {}    # block colour -> (x, y) last bin position accepted
         self.expected_bins = expected_bins
-        self.alias_max = alias_max_distance
+        self.alias_max = alias_max_distance    # same hue class: accept up to this
+        self.alias_sure = alias_sure_distance  # other class: only if this close
         self.colour_space = colour_space   # (hue_max, sv_max, min_saturation)
-        self.aliases = {}         # block label -> alias Track (a bin under that label)
+        # block colour label -> entry sent to the scheduler: the matched physical bin,
+        # registered under the block's label (alias_of = that bin's ident)
+        self.aliases = {}
         self._counters = {}
 
     def _new_block_id(self, color):
@@ -100,13 +106,20 @@ class DetectionTracker:
             return None
         color = normalize_color(color)
         if kind == 'bin':
-            track = self.bins.get(color)
-            if track is None:
-                track = self.bins[color] = Track('bin_' + color, 'bin', color, x, y,
-                                                 last_seen=stamp)
+            # Bins are told apart by position (two bins may get the same colour label).
+            best = None
+            for track in self.bins.values():
+                d = hypot(x - track.x, y - track.y)
+                if d < self.bin_assoc and (best is None or d < best[0]):
+                    best = (d, track)
+            if best is None:
+                ident = 'bin_%d' % (len(self.bins) + 1)
+                track = self.bins[ident] = Track(ident, 'bin', color, x, y, last_seen=stamp)
             else:
+                track = best[1]
                 track.update(x, y, stamp)
             self._colour(track, color, hsv)
+            track.color = max(track.votes, key=track.votes.get)
             return track
         if robot_xy is not None and hypot(x - robot_xy[0], y - robot_xy[1]) < self.robot_exclusion:
             return None  # probably the block in the gripper
@@ -140,35 +153,60 @@ class DetectionTracker:
             out[t.color] = t.feature if t.color not in out else out[t.color].merged(t.feature)
         return out
 
+    def _distance(self, block_id, block_feature, bin_track):
+        if block_feature is not None and bin_track.feature is not None:
+            return block_feature.distance(bin_track.feature)
+        block = next((t for t in self.blocks if t.ident == block_id), None)
+        return 0.0 if block is not None and bin_track.color == block.color else 1.0
+
     def update_aliases(self):
-        """Point every block label without a same-label bin at the most similar bin."""
-        bins = {c: t for c, t in self.bins.items()
-                if t.hits >= self.min_hits and t.feature is not None}
-        blocks = {c: f for c, f in self._block_colours().items() if c not in bins}
-        free = [c for c in bins if c not in self._block_colours()]
+        """Decide which physical bin each block goes to (C4: one bin per colour).
+
+        The bin is reported to the scheduler under the block's colour key, which is the
+        block ID (e.g. "hue_021_1"), so the scheduler matches them by name.
+
+        All `expected_bins` seen: one-to-one assignment with the smallest total colour
+        difference. Before that: the only bin with the same label, or else the most
+        similar bin if it is within `alias_max_distance`.
+        """
+        bins = [t for t in self.bins.values() if t.hits >= self.min_hits]
+        # Each block is matched on its own (key = block ID): two blocks of different
+        # colours can still land in one hue class.
+        labels = {t.ident: t.feature for t in self.blocks if t.hits >= self.min_hits}
+        block_label = {t.ident: t.color for t in self.blocks}
         wanted = {}
-        if blocks and free:
-            labels = sorted(blocks)
-            if len(bins) >= self.expected_bins and len(labels) <= len(free):
-                # All bins seen: one-to-one assignment with the smallest total distance.
-                best = min(permutations(free, len(labels)),
-                           key=lambda perm: sum(blocks[l].distance(bins[b].feature)
-                                                for l, b in zip(labels, perm)))
-                wanted = dict(zip(labels, best))
+        if labels and bins:
+            names = sorted(labels)
+            if len(bins) >= self.expected_bins and len(names) <= len(bins):
+                best = min(permutations(bins, len(names)),
+                           key=lambda perm: sum(self._distance(n, labels[n], b)
+                                                for n, b in zip(names, perm)))
+                wanted = dict(zip(names, best))
             else:
-                for label in labels:
-                    d, b = min((blocks[label].distance(bins[b].feature), b) for b in free)
-                    if d <= self.alias_max:
-                        wanted[label] = b
-        for label, b in wanted.items():
-            src = bins[b]
-            alias = self.aliases.get(label)
-            if alias is None or alias.alias_of != b:
-                alias = self.aliases[label] = Track('bin_%s_as_%s' % (b, label), 'bin', label,
-                                                    src.x, src.y, hits=src.hits,
-                                                    last_seen=src.last_seen, alias_of=b)
-                self.bin_reported.pop(label, None)   # (re)send under the block's label
-            alias.x, alias.y, alias.last_seen = src.x, src.y, src.last_seen
+                for n in names:
+                    same = [b for b in bins if b.color == block_label[n]]
+                    pool = same if same else bins
+                    d, b = min(((self._distance(n, labels[n], b), b.ident, b) for b in pool),
+                               key=lambda item: item[:2])[0::2]
+                    # Not all bins seen yet: commit only to a clear match, otherwise wait
+                    # (the robot looks around at the start area until it sees them all).
+                    if (len(same) == 1 and d <= self.alias_max) or d <= self.alias_sure:
+                        wanted[n] = b
+                taken = {}
+                for n, b in sorted(wanted.items(), key=lambda nb: self._distance(
+                        nb[0], labels[nb[0]], nb[1])):
+                    if b.ident in taken:
+                        del wanted[n]          # one bin per colour: keep the closer match
+                    else:
+                        taken[b.ident] = n
+        for n, b in wanted.items():
+            entry = self.aliases.get(n)
+            if entry is None or entry.alias_of != b.ident:
+                entry = self.aliases[n] = Track('%s (as %s)' % (b.ident, n), 'bin', n,
+                                                b.x, b.y, hits=b.hits,
+                                                last_seen=b.last_seen, alias_of=b.ident)
+                self.bin_reported.pop(n, None)   # (re)send under this block colour
+            entry.x, entry.y, entry.last_seen, entry.hits = b.x, b.y, b.last_seen, b.hits
 
     def due_reports(self, now):
         """Tracks to (re)send to the scheduler now.
@@ -187,7 +225,7 @@ class DetectionTracker:
                                or now - track.last_reported >= self.report_period):
                 due.append(track)
         self.update_aliases()
-        for color, track in list(self.bins.items()) + list(self.aliases.items()):
+        for color, track in self.aliases.items():
             if track.hits < self.min_hits:
                 continue
             last = self.bin_reported.get(color)

@@ -62,6 +62,7 @@ class PerceptionBridge(Node):
             # bin with the most similar colour (one-to-one once all bins are seen).
             expected_bins=int(p('expected_bins', 3).value),
             alias_max_distance=float(p('bin_match_max_distance', 0.25).value),
+            alias_sure_distance=float(p('bin_match_sure_distance', 0.08).value),
             colour_space=(self.classifier.hue_max, self.classifier.sv_max,
                           self.classifier.min_s))
         common = dict(length_m=float(p('robot_length_m', 0.425).value),
@@ -231,7 +232,9 @@ class PerceptionBridge(Node):
                 if not self.submit.service_is_ready():
                     continue
                 req = SubmitTarget.Request()
-                req.target = Target(object_id=track.ident, color=track.color,
+                # Colour key = block ID: its bin is registered under the same key
+                # (tracking.update_aliases), whatever hue class the bin fell into.
+                req.target = Target(object_id=track.ident, color=track.ident,
                                     shape=track.shape, object_pose=object_pose,
                                     approach_pose=approach_pose)
                 future = self.submit.call_async(req)

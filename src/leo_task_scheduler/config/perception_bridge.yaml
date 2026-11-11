@@ -14,8 +14,9 @@ perception_bridge:
     sv_max: 255.0                  # CHECK: OpenCV s/v 0-255 (use 1.0 for 0-1)
     hue_tolerance: 10.0            # same colour if hues differ by <= this (OpenCV units)
     expected_bins: 3               # C4: once all bins are seen, match blocks to bins one-to-one
-    bin_match_max_distance: 0.25   # before that, match a block to a bin of another colour group
-                                   # only if this close (0.25 ~ 22 hue units)
+    # Before all bins are seen, a block is matched only to a clear bin:
+    bin_match_max_distance: 0.25   # the one bin in the same hue class, if this close (~22 hue)
+    bin_match_sure_distance: 0.08  # or any bin this close (~7 hue units); otherwise wait
     min_saturation: 60.0           # below this the hue is unreliable -> white/grey
     dark_value: 50.0               # below this -> black
     bright_value: 200.0            # low saturation above this -> white, else grey
