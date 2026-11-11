@@ -1,0 +1,29 @@
+# Frontier explorer (real robot). Values marked CHECK need confirming on the robot.
+# Write decimals as 2.0 (not 2) where shown; bounds must be four floats, e.g. [-1.0, 7.0, ...].
+frontier_explorer:
+  ros__parameters:
+    global_frame: map
+    base_frame: base_footprint
+    map_topic: /map
+    nav_action: /navigate_to_pose
+    resume_topic: /explore/resume                     # driven by the scheduler
+    search_done_service: /task_scheduler/finish_input # called once: search exhausted (RQ4.4.1)
+    robot_radius_m: 0.25            # half width 0.224 m + 0.02 m padding (nav2_params.yaml)
+    min_frontier_cells: 5           # 5 cells x 5 cm: ignore tiny gaps in the map
+    # Camera coverage (RQ4.1.1): the search ends only when every reachable free cell has
+    # been inside the camera's range and field of view, not just mapped by the lidar.
+    use_camera_coverage: true
+    camera_range_m: 2.0             # CHECK with perception (Millicent): reliable detection range
+    camera_fov_deg: 80.0            # CHECK: horizontal field of view of the detection camera
+    # Arena box in the map frame [x_min, x_max, y_min, y_max]; frontiers outside it (seen
+    # through gaps in the walls) are ignored. Map origin = start pose. CHECK in the lab, e.g.
+    # bounds: [-1.0, 7.0, -1.5, 6.5]. Leave unset (NaN) to disable.
+    repeat_search: false            # RQ4.4.1: when everything is covered, report done
+                                    # (true: search again until the 20 min limit)
+    empty_maps_required: 2          # "no frontier" must hold on 2 map updates in a row
+    max_frontier_failures: 8        # unreachable frontier goals in a row before giving up
+    blacklist_radius_m: 0.5
+    map_max_age_sec: 15.0           # slam_toolbox publishes /map every 5 s
+    goal_timeout_sec: 90.0
+    tick_period_sec: 1.0
+    use_sim_time: false
