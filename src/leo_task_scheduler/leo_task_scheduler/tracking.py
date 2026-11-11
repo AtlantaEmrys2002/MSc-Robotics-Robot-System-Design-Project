@@ -81,7 +81,7 @@ class DetectionTracker:
                  bin_exclusion_radius_m=0.35, robot_exclusion_radius_m=0.45,
                  report_period_s=3.0, bin_moved_m=0.1, expected_bins=3,
                  alias_max_distance=0.25, alias_sure_distance=0.08,
-                 colour_space=(180.0, 255.0, 60.0),
+                 colour_space=(180.0, 255.0, 60.0, 50.0),
                  bin_assoc_radius_m=0.2):
         """@param assoc_radius_m            Detections closer than this belong to the same block.
         @param min_hits                  Detections needed before an object is reported.
@@ -92,7 +92,7 @@ class DetectionTracker:
         @param expected_bins             Number of bins; one-to-one matching once all are seen.
         @param alias_max_distance        Largest colour distance for a same-label bin match.
         @param alias_sure_distance       Colour distance for a sure match to a bin of another label.
-        @param colour_space              (hue_max, sv_max, min_saturation) for ColourFeature.
+        @param colour_space              (hue_max, sv_max, min_saturation, dark_value) for ColourFeature.
         @param bin_assoc_radius_m        Detections closer than this belong to the same bin.
         @throws ValueError for a non-positive radius or min_hits < 1.
         """
@@ -111,7 +111,7 @@ class DetectionTracker:
         self.expected_bins = expected_bins
         self.alias_max = alias_max_distance    # same hue class: accept up to this
         self.alias_sure = alias_sure_distance  # other class: only if this close
-        self.colour_space = colour_space   # (hue_max, sv_max, min_saturation)
+        self.colour_space = colour_space   # (hue_max, sv_max, min_saturation, dark_value)
         # block colour label -> entry sent to the scheduler: the matched physical bin,
         # registered under the block's label (alias_of = that bin's ident)
         self.aliases = {}

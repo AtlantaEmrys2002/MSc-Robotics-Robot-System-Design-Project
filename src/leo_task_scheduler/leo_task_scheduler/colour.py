@@ -95,11 +95,21 @@ class ColourFeature:
     other light can fall into a neighbouring hue class, or into "grey" instead of
     "white"). Matching uses this average instead: hue as a circular mean for chromatic
     colours, brightness for achromatic ones.
+
+    Like HueClassifier, a sample darker than dark_value has no usable hue even if its
+    saturation is high (OpenCV saturation is often high for dark pixels), so it counts
+    as achromatic. Otherwise a black block would be matched by a meaningless hue while
+    its bin is matched by brightness, and the two would never pair up.
     """
 
-    def __init__(self, hue_max=180.0, sv_max=255.0, min_saturation=60.0):
-        """Create an empty colour average for the given HSV ranges."""
+    def __init__(self, hue_max=180.0, sv_max=255.0, min_saturation=60.0, dark_value=50.0):
+        """Create an empty colour average for the given HSV ranges.
+
+        @param min_saturation  Below this saturation a sample has no usable hue.
+        @param dark_value      Below this value a sample has no usable hue (black).
+        """
         self.hue_max, self.sv_max, self.min_s = hue_max, sv_max, min_saturation
+        self.dark_v = dark_value
         self.c = self.s_ = 0.0     # sum of cos / sin of hue (chromatic samples)
         self.n_chroma = 0
         self.v_sum = 0.0
@@ -109,7 +119,7 @@ class ColourFeature:
         """Add one HSV measurement to the running average."""
         self.n += 1
         self.v_sum += v / self.sv_max
-        if s >= self.min_s:
+        if s >= self.min_s and v >= self.dark_v:
             a = 2 * pi * (h % self.hue_max) / self.hue_max
             self.c += cos(a)
             self.s_ += sin(a)
@@ -145,7 +155,7 @@ class ColourFeature:
 
     def merged(self, other):
         """Return a new ColourFeature combining the samples of this one and `other`."""
-        out = ColourFeature(self.hue_max, self.sv_max, self.min_s)
+        out = ColourFeature(self.hue_max, self.sv_max, self.min_s, self.dark_v)
         for f in (self, other):
             out.c += f.c
             out.s_ += f.s_
