@@ -1,0 +1,66 @@
+name: ROS 2 Jazzy build + mock mission
+on: [push, pull_request]
+jobs:
+  jazzy:
+    runs-on: ubuntu-24.04
+    container: ros:jazzy-ros-base
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        explorer: [explore_lite, legacy]
+        still_camera: [false]
+        include:
+          # Bins are only reported while the robot stands still, so they are not seen on
+          # the way back and the look-around at the start area (WAITING_FOR_BIN) is used.
+          - explorer: explore_lite
+            still_camera: true
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies (rosdep)
+        run: |
+          apt-get update
+          rosdep update --rosdistro jazzy
+          # Only what the mission + mock need; rviz2 is optional (GUI).
+          rosdep install -y -r --rosdistro jazzy --ignore-src \
+            --from-paths src/leo_task_interfaces src/leo_task_scheduler src/third_party \
+            --skip-keys "rviz2"
+      - name: colcon build
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          colcon build --packages-up-to leo_task_scheduler explore_lite \
+            --event-handlers console_direct+
+      - name: Mock mission end to end (${{ matrix.explorer }}, still camera ${{ matrix.still_camera }})
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          source install/setup.bash
+          export ROS_DOMAIN_ID=42
+          ros2 launch leo_task_scheduler mock_mission.launch.py explorer:=${{ matrix.explorer }} \
+            > launch.log 2>&1 &
+          LAUNCH=$!
+          if [ "${{ matrix.still_camera }}" = true ]; then
+            for i in $(seq 1 60); do
+              ros2 param set /mock_world report_bins_while_moving false && break
+              sleep 2
+            done
+          fi
+          EXTRA=""; [ "${{ matrix.explorer }}" = legacy ] && EXTRA=--no-explore-lite
+          RESULT=0
+          python3 ci/e2e_mock_mission.py --timeout 1500 $EXTRA || RESULT=$?
+          kill -INT $LAUNCH || true
+          sleep 3
+          echo "nav_logger lines: $(grep -c '\[nav_logger\]: \(GOAL\|TURN\|STOP\)' launch.log)"
+          ls -l ~/.ros/nav_log/ || true
+          echo "----- launch log (last 200 lines) -----"
+          tail -n 200 launch.log
+          exit $RESULT
+      - name: Upload launch log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mock-mission-log-${{ matrix.explorer }}-still-${{ matrix.still_camera }}
+          path: launch.log
+          if-no-files-found: ignore

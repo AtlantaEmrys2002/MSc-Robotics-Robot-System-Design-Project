@@ -1,0 +1,123 @@
+"""Turn / goal event detection for the navigation logger (ROS-independent).
+
+The hardware team wants to see, whenever the robot changes direction, where it is and
+where it is going (to tune and train the drive). TurnLog is fed the robot pose
+regularly and the current navigation target whenever it changes, and returns the events
+to print:
+
+  goal  a new navigation target was set
+  turn  the heading has changed by at least `turn_threshold_deg` since the last event
+        (a direction change, including turning on the spot)
+  stop  the robot has come to rest after moving (pose where it stopped)
+
+Each event carries the current pose, the target pose, the straight-line distance to
+the target and the bearing from the robot to the target.
+"""
+from dataclasses import dataclass
+from math import atan2, degrees, hypot, pi, radians
+
+
+def wrap(a):
+    return (a + pi) % (2 * pi) - pi
+
+
+@dataclass
+class Event:
+    t: float
+    kind: str          # 'goal' | 'turn' | 'stop'
+    x: float
+    y: float
+    yaw: float
+    target: tuple      # (x, y, yaw) or None
+    turned_deg: float = 0.0
+
+    @property
+    def distance(self):
+        if self.target is None:
+            return None
+        return hypot(self.target[0] - self.x, self.target[1] - self.y)
+
+    @property
+    def bearing_deg(self):
+        """Direction of the target seen from the robot, relative to the robot heading."""
+        if self.target is None or self.distance < 1e-6:
+            return None
+        return degrees(wrap(atan2(self.target[1] - self.y, self.target[0] - self.x)
+                            - self.yaw))
+
+    def text(self):
+        cur = 'current (%.2f, %.2f, %.0f deg)' % (self.x, self.y, degrees(self.yaw))
+        if self.target is None:
+            tgt = 'target none'
+        else:
+            tgt = 'target (%.2f, %.2f, %.0f deg) dist %.2f m bearing %+.0f deg' % (
+                self.target[0], self.target[1], degrees(self.target[2]), self.distance,
+                self.bearing_deg or 0.0)
+        extra = ' turned %+.0f deg' % self.turned_deg if self.kind == 'turn' else ''
+        return '%-4s %s -> %s%s' % (self.kind.upper(), cur, tgt, extra)
+
+    def csv_row(self):
+        tx = ty = tyaw = dist = bearing = ''
+        if self.target is not None:
+            tx, ty, tyaw = ('%.3f' % self.target[0], '%.3f' % self.target[1],
+                            '%.1f' % degrees(self.target[2]))
+            dist = '%.3f' % self.distance
+            bearing = '' if self.bearing_deg is None else '%.1f' % self.bearing_deg
+        return [('%.3f' % self.t), self.kind, '%.3f' % self.x, '%.3f' % self.y,
+                '%.1f' % degrees(self.yaw), tx, ty, tyaw, dist, bearing,
+                '%.1f' % self.turned_deg]
+
+
+CSV_HEADER = ['time_s', 'event', 'current_x', 'current_y', 'current_yaw_deg',
+              'target_x', 'target_y', 'target_yaw_deg', 'distance_m',
+              'bearing_to_target_deg', 'turned_deg']
+
+
+class TurnLog:
+    def __init__(self, turn_threshold_deg=30.0, still_speed=0.02, still_time=1.0,
+                 same_target_m=0.05):
+        self.threshold = radians(turn_threshold_deg)
+        self.still_speed = still_speed      # m/s and rad/s below which the robot is still
+        self.still_time = still_time
+        self.same_target = same_target_m
+        self.target = None
+        self.ref_yaw = None                 # heading at the last event
+        self.last = None                    # (t, x, y, yaw) of the previous pose
+        self.still_since = None
+        self.moving = False
+
+    def set_target(self, t, target, pose):
+        """A navigation target (x, y, yaw) was set; pose is the current (x, y, yaw)."""
+        if self.target is not None and target is not None and \
+                hypot(target[0] - self.target[0], target[1] - self.target[1]) < self.same_target \
+                and abs(wrap(target[2] - self.target[2])) < radians(5):
+            return []                       # the planner re-published the same goal
+        self.target = target
+        if pose is None:
+            return []
+        self.ref_yaw = pose[2]
+        return [Event(t, 'goal', pose[0], pose[1], pose[2], target)]
+
+    def update(self, t, x, y, yaw):
+        events = []
+        if self.ref_yaw is None:
+            self.ref_yaw = yaw
+        turned = wrap(yaw - self.ref_yaw)
+        if abs(turned) >= self.threshold - 1e-6:
+            events.append(Event(t, 'turn', x, y, yaw, self.target, degrees(turned)))
+            self.ref_yaw = yaw
+        if self.last is not None and t > self.last[0]:
+            dt = t - self.last[0]
+            speed = hypot(x - self.last[1], y - self.last[2]) / dt
+            rate = abs(wrap(yaw - self.last[3])) / dt
+            if speed > self.still_speed or rate > self.still_speed:
+                self.moving = True
+                self.still_since = None
+            elif self.moving:
+                self.still_since = t if self.still_since is None else self.still_since
+                if t - self.still_since >= self.still_time:
+                    self.moving = False
+                    events.append(Event(t, 'stop', x, y, yaw, self.target))
+                    self.ref_yaw = yaw
+        self.last = (t, x, y, yaw)
+        return events

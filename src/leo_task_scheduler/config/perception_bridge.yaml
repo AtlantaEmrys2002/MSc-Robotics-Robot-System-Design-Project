@@ -1,0 +1,37 @@
+# Perception bridge (real robot): camera detections -> map-frame blocks/bins -> scheduler.
+# Write decimals as 0.15 / 3.0 (not 3) where shown: ROS parameter types are strict.
+perception_bridge:
+  ros__parameters:
+    global_frame: map
+    base_frame: base_footprint
+    detections_topic: /perception/detections  # CHECK with Millicent (DetectionArray)
+    map_topic: /map
+    # Millicent's format: positions are "relative to the centre of the robot".
+    default_frame: base_link       # CHECK: used when DetectionArray.header.frame_id is empty
+    bin_types: [Bin]               # CHECK: which perception `type` value(s) mean a bin
+    # Colour grouping (colours not known in advance; blocks go to the bin of the same group)
+    hue_max: 180.0                 # CHECK: OpenCV hue 0-180 (use 360.0 for 0-360)
+    sv_max: 255.0                  # CHECK: OpenCV s/v 0-255 (use 1.0 for 0-1)
+    hue_tolerance: 10.0            # same colour if hues differ by <= this (OpenCV units)
+    expected_bins: 3               # C4: once all bins are seen, match blocks to bins one-to-one
+    bin_match_max_distance: 0.25   # before that, match a block to a bin of another colour group
+                                   # only if this close (0.25 ~ 22 hue units)
+    min_saturation: 60.0           # below this the hue is unreliable -> white/grey
+    dark_value: 50.0               # below this -> black
+    bright_value: 200.0            # low saturation above this -> white, else grey
+    # Tracking
+    min_hits: 3                    # detections needed before a block/bin is reported
+    assoc_radius_m: 0.3            # same colour within 0.3 m = same block
+    bin_exclusion_radius_m: 0.35   # block detections this close to a bin = already delivered
+    robot_exclusion_radius_m: 0.45 # block detections this close to the robot = being carried
+    report_period_sec: 3.0
+    # Parking pose (RQ1.2.1 / RQ1.3.1: object within 250 mm of the arm base)
+    robot_length_m: 0.425          # MEASURE (same as nav2_params.yaml footprint)
+    robot_width_m: 0.448           # MEASURE
+    footprint_padding_m: 0.02
+    arm_base_x_m: 0.15             # MEASURE with Mitesha/Elkiya: arm base ahead of base_footprint
+    max_reach_m: 0.25              # RQ1.2.1 / RQ1.3.1
+    podium_radius_m: 0.15          # CHECK with stakeholder: half size of the podiums
+    bin_radius_m: 0.15             # CHECK: half size of the bins (20 cm opening, A20)
+    tf_timeout_sec: 0.5            # how long a detection frame may wait for its TF
+    use_sim_time: false
