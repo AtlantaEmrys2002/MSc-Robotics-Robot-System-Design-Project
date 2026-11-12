@@ -38,6 +38,21 @@ class TurnLogTests(unittest.TestCase):
         (event,) = log.update(0.1, 0, 0, radians(-160))   # +30 deg through 180
         self.assertAlmostEqual(event.turned_deg, 30.0)
 
+    def test_status_column_and_state_events(self):
+        log = TurnLog()
+        log.update(0.0, 0.0, 0.0, 0.0)
+        (e,) = log.set_status(0.1, 'SEARCHING', False, '')
+        self.assertEqual((e.kind, e.status), ('state', 'exploring'))
+        self.assertEqual(log.set_status(0.2, 'SEARCHING', False, ''), [])   # no change
+        (e,) = log.set_status(0.3, 'NAVIGATING_TO_OBJECT', False, 'hue_014_1')
+        self.assertEqual((e.status, e.block), ('going_to_block', 'hue_014_1'))
+        log.set_status(0.4, 'NAVIGATING_TO_BIN', True, 'hue_014_1')
+        (g,) = log.set_target(0.5, (-0.6, 0.0, 3.1), (1.0, 0.0, 0.0))
+        row = dict(zip(CSV_HEADER, g.csv_row()))
+        self.assertEqual((row['status'], row['carrying'], row['block']),
+                         ('carrying_to_bin', 'yes', 'hue_014_1'))
+        self.assertIn('[carrying_to_bin, carrying hue_014_1]', g.text())
+
     def test_straight_driving_is_not_a_turn_and_stop_is_logged(self):
         log = TurnLog(still_time=0.5)
         events = []
