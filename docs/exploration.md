@@ -77,7 +77,7 @@ ros2 topic echo /explore_coverage/status   # 第几遍、覆盖比例、explore_
 ros2 topic echo /explore/status            # explore_lite 自己的状态
 ```
 
-在 RViz 里：`/explore_coverage/markers` 显示摄像头看过的区域（绿色）；`/explore/frontiers` 显示 explore_lite 找到的 frontier（蓝点）和候选目标（绿球）；`/explore/coverage_map` 是发给 explore_lite 的地图。
+在 RViz 里：`/explore_coverage/markers` 显示摄像头看过的区域（绿色）；`/explore/frontiers` 显示 explore_lite 找到的 frontier（蓝点），每段中心有一个带编号的小球：`#1 GOAL`（绿）是当前目标，`#2`、`#3`… 按优先级排序，括号里是代价，红色 `X` 是被拉黑的；探索暂停或结束时这些标记会清空；`/explore/coverage_map` 是发给 explore_lite 的地图。
 
 ## 验证情况
 

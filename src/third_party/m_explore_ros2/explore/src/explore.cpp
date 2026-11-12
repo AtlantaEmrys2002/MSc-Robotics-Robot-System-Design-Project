@@ -39,6 +39,7 @@
 #include <explore/explore.h>
 
 #include <cmath>
+#include <cstdio>
 #include <thread>
 
 inline static bool same_point(const geometry_msgs::msg::Point& one,
@@ -160,73 +161,76 @@ void Explore::resumeCallback(const std_msgs::msg::Bool::SharedPtr msg)
 void Explore::visualizeFrontiers(
     const std::vector<frontier_exploration::Frontier>& frontiers)
 {
-  const auto blue = std_msgs::msg::ColorRGBA().set__b(1.0).set__a(0.5);
-  const auto red = std_msgs::msg::ColorRGBA().set__r(1.0).set__a(0.5);
-  const auto green = std_msgs::msg::ColorRGBA().set__g(1.0).set__a(0.5);
+  // LEO PATCH: readable priorities. Upstream scaled each sphere by
+  // |min_cost * 0.4 / cost|, which is not monotonic when costs change sign (a frontier
+  // with cost near 0 got the biggest sphere), and old markers stayed on screen while
+  // exploration was paused. Now: every publish starts with DELETEALL; spheres have one
+  // size; a number above each frontier gives its rank (#1 = the goal explore_lite is
+  // driving to = lowest cost not blacklisted); blacklisted frontiers are red with "X".
+  const auto blue = std_msgs::msg::ColorRGBA().set__b(1.0).set__a(0.6);
+  const auto red = std_msgs::msg::ColorRGBA().set__r(1.0).set__a(0.7);
+  const auto goal_green = std_msgs::msg::ColorRGBA().set__g(1.0).set__a(0.9);
+  const auto grey = std_msgs::msg::ColorRGBA().set__r(0.6).set__g(0.6).set__b(0.6).set__a(0.7);
+  const auto white = std_msgs::msg::ColorRGBA().set__r(1.0).set__g(1.0).set__b(1.0).set__a(1.0);
 
-  RCLCPP_DEBUG(logger_, "visualising %lu frontiers", frontiers.size());
   visualization_msgs::msg::MarkerArray markers_msg;
   std::vector<visualization_msgs::msg::Marker>& markers = markers_msg.markers;
+  visualization_msgs::msg::Marker clear;
+  clear.header.frame_id = costmap_client_.getGlobalFrameID();
+  clear.header.stamp = this->now();
+  clear.action = visualization_msgs::msg::Marker::DELETEALL;
+  markers.push_back(clear);
+
   visualization_msgs::msg::Marker m;
-
-  m.header.frame_id = costmap_client_.getGlobalFrameID();
-  m.header.stamp = this->now();
-  m.ns = "frontiers";
-  m.scale.x = 1.0;
-  m.scale.y = 1.0;
-  m.scale.z = 1.0;
-  m.color.r = 0;
-  m.color.g = 0;
-  m.color.b = 255;
-  m.color.a = 255;
-  // m.lifetime defaults to 0, means lives forever
-  m.frame_locked = true;
-
-  // weighted frontiers are always sorted
-  double min_cost = frontiers.empty() ? 0. : frontiers.front().cost;
-
+  m.header = clear.header;
   m.action = visualization_msgs::msg::Marker::ADD;
-  size_t id = 0;
-  for (auto& frontier : frontiers) {
-    m.type = visualization_msgs::msg::Marker::POINTS;
-    m.id = int(id);
-    m.pose.position.x = 0.0;
-    m.pose.position.y = 0.0;
-    m.pose.position.z = 0.0;
-    m.scale.x = 0.1;
-    m.scale.y = 0.1;
-    m.scale.z = 0.1;
-    m.points = frontier.points;
-    if (goalOnBlacklist(frontier.centroid)) {
-      m.color = red;
-    } else {
-      m.color = blue;
+  m.frame_locked = true;
+  m.pose.orientation.w = 1.0;
+  int id = 0;
+  int rank = 0;
+  for (auto& frontier : frontiers) {  // sorted by cost, lowest first
+    const bool blacklisted = goalOnBlacklist(frontier.centroid);
+    if (!blacklisted) {
+      ++rank;
     }
+    m.ns = "frontiers";
+    m.type = visualization_msgs::msg::Marker::POINTS;
+    m.id = id++;
+    m.pose.position = geometry_msgs::msg::Point();
+    m.scale.x = m.scale.y = m.scale.z = 0.1;
+    m.points = frontier.points;
+    m.color = blacklisted ? red : blue;
     markers.push_back(m);
-    ++id;
+
+    m.ns = "candidates";
     m.type = visualization_msgs::msg::Marker::SPHERE;
-    m.id = int(id);
-    m.pose.position = frontier.centroid;
-    // scale frontier according to its cost (costier frontiers will be smaller)
-    double scale = std::min(std::abs(min_cost * 0.4 / frontier.cost), 0.5);
-    m.scale.x = scale;
-    m.scale.y = scale;
-    m.scale.z = scale;
+    m.id = id++;
     m.points = {};
-    m.color = green;
+    m.pose.position = frontier.centroid;
+    m.scale.x = m.scale.y = m.scale.z = (rank == 1 && !blacklisted) ? 0.3 : 0.2;
+    m.color = blacklisted ? red : (rank == 1 ? goal_green : grey);
     markers.push_back(m);
-    ++id;
-  }
-  size_t current_markers_count = markers.size();
 
-  // delete previous markers, which are now unused
-  m.action = visualization_msgs::msg::Marker::DELETE;
-  for (; id < last_markers_count_; ++id) {
-    m.id = int(id);
+    m.ns = "ranks";
+    m.type = visualization_msgs::msg::Marker::TEXT_VIEW_FACING;
+    m.id = id++;
+    m.pose.position.z = frontier.centroid.z + 0.35;
+    m.scale.x = m.scale.y = 0.0;
+    m.scale.z = 0.3;  // text height in metres
+    char text[48];
+    if (blacklisted) {
+      std::snprintf(text, sizeof(text), "X");
+    } else if (rank == 1) {
+      std::snprintf(text, sizeof(text), "#1 GOAL (%.1f)", frontier.cost);
+    } else {
+      std::snprintf(text, sizeof(text), "#%d (%.1f)", rank, frontier.cost);
+    }
+    m.text = text;
+    m.color = blacklisted ? red : white;
     markers.push_back(m);
+    m.text.clear();
   }
-
-  last_markers_count_ = current_markers_count;
+  last_markers_count_ = markers.size();
   marker_array_publisher_->publish(markers_msg);
 }
 
@@ -461,6 +465,10 @@ void Explore::stop(bool finished_exploring)
 
   move_base_client_->async_cancel_all_goals();
   exploring_timer_->cancel();
+  if (visualize_) {
+    // LEO PATCH: no stale frontiers on screen while exploration is paused or finished.
+    visualizeFrontiers({});
+  }
 
   if (return_to_init_ && finished_exploring) {
     returnToInitialPose();
