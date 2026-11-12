@@ -7,15 +7,19 @@ Interfaces:
   tf   map -> base_footprint        current pose (sampled at `rate_hz`)
   sub  /plan                        nav_msgs/Path  (Nav2 planner_server; the mock publishes
                                     it too). Target = last pose of the path.
+  sub  /task_scheduler/status       std_msgs/String (JSON): mission phase, carrying, block
   log  one line per event, e.g.
        TURN current (1.20, 0.40, 95 deg) -> target (3.00, 2.00, 45 deg) dist 2.41 m
             bearing -13 deg turned +32 deg
   csv  ~/.ros/nav_log/nav_<date>_<time>.csv (`csv_dir`, empty = no file)
 
 Events (turn_log.py): goal (new target), turn (heading changed by turn_threshold_deg
-since the last event), stop (came to rest).
+since the last event), stop (came to rest), state (mission phase changed). Each line
+and CSV row also has the phase (exploring, going_to_block, picking, carrying_to_bin, ...),
+whether a block is carried, and the block ID.
 """
 import csv
+import json
 import math
 import os
 import time
@@ -25,6 +29,7 @@ from nav_msgs.msg import Path
 from rclpy.node import Node
 from rclpy.signals import SignalHandlerOptions
 from rclpy.time import Time
+from std_msgs.msg import String
 from tf2_ros import Buffer, TransformException, TransformListener
 
 from .turn_log import CSV_HEADER, TurnLog
@@ -46,6 +51,8 @@ class NavLogger(Node):
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
         self.create_subscription(Path, p('plan_topic', '/plan').value, self.on_plan, 10)
+        self.create_subscription(String, p('status_topic', '/task_scheduler/status').value,
+                                 self.on_status, 10)
         self.t0 = time.monotonic()
         self.writer = None
         self.file = None
@@ -79,6 +86,14 @@ class NavLogger(Node):
         last = msg.poses[-1].pose
         target = (last.position.x, last.position.y, yaw_of(last.orientation))
         self.emit(self.log.set_target(self.now(), target, self.pose()))
+
+    def on_status(self, msg):
+        try:
+            s = json.loads(msg.data)
+        except ValueError:
+            return
+        self.emit(self.log.set_status(self.now(), s.get('state'), s.get('holding_object'),
+                                      s.get('active_object') or ''))
 
     def tick(self):
         pose = self.pose()

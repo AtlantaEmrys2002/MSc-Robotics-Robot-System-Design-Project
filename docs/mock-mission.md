@@ -67,9 +67,11 @@ ros2 topic echo /explore_coverage/status       # 探索状态（第几遍、覆�
 - **GOAL**：收到新的导航目标；
 - **TURN**：车头方向比上一行变化了 `turn_threshold_deg`（默认 30°）以上，原地转也算；
 - **STOP**：车停下来，静止超过 1 s；
+- **STATE**：任务阶段变了，比如从 exploring 变成 going_to_block；
+- 每行最后的 `[...]` 是当时的**任务阶段**，后面跟着是否抓着积木（`carrying`）和正在处理的积木 ID。阶段有：`idle` 待机、`exploring` 探索、`going_to_block` 发现积木后开过去、`picking` 抓取、`carrying_to_bin` 拿着积木去箱子、`carrying_to_start_area` 拿着积木回起点区域找箱子、`looking_for_bin` 原地转圈找箱子、`placing` 放积木、`returning_home` 返回起点、`finished` 结束、`stopped` / `error`；
 - `current` 是车当前的位置 (x, y) 和朝向，`target` 是导航目标的位置和朝向，都是地图坐标（米，原点是起点）；`dist` 是到目标的直线距离；`bearing` 是目标相对于车头的方向（正数在左，负数在右）；`turned` 是这次转了多少度。
 
-同样的数据会写进 `~/.ros/nav_log/nav_<日期>_<时间>.csv`（每次启动一个文件），可以直接用 Excel 打开分析。参数在 `config/nav_logger.yaml`：转多少度记一次（`turn_threshold_deg`）、CSV 存在哪（`csv_dir`，设为 `""` 就不写文件）。
+同样的数据会写进 `~/.ros/nav_log/nav_<日期>_<时间>.csv`（每次启动一个文件），可以直接用 Excel 打开分析。列依次是：`time_s`、`event`、`status`（任务阶段）、`carrying`（yes / no）、`block`（积木 ID）、当前 x / y / 朝向、目标 x / y / 朝向、`distance_m`、`bearing_to_target_deg`、`turned_deg`。参数在 `config/nav_logger.yaml`：转多少度记一次（`turn_threshold_deg`）、CSV 存在哪（`csv_dir`，设为 `""` 就不写文件）。
 
 目标位置取自 Nav2 发布的全局路径 `/plan` 的最后一个点，所以不管目标是调度器发的还是 explore_lite 发的，都能记下来。模拟世界也会发布 `/plan`。
 
