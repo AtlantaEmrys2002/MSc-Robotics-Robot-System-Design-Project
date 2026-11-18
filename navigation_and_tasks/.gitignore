@@ -1,0 +1,13 @@
+build/
+install/
+log/
+__pycache__/
+*.py[cod]
+.venv/
+.vscode/
+.DS_Store
+*.db3
+*.mcap
+
+# Doxygen output (RQ8.2), built by `doxygen Doxyfile` and by CI
+docs/doxygen/

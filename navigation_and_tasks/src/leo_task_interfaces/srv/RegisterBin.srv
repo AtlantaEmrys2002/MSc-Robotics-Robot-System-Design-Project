@@ -1,0 +1,11 @@
+# Perception reports a storage bin (RQ4.3.1). Both poses must already be in the
+# scheduler's global frame (map) with a real detection timestamp, planar (z=0, yaw only).
+# Calling again for the same colour refreshes the stored position.
+string color
+# Centre of the bin opening, projected onto the floor plane.
+geometry_msgs/PoseStamped bin_pose
+# A feasible BASE parking pose for placing (RQ1.3.1), not the bin's own location.
+geometry_msgs/PoseStamped approach_pose
+---
+bool accepted
+string message
