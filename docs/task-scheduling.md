@@ -62,9 +62,9 @@ flowchart TD
 
 时限到达时，如果机械臂正在抓或放，携带状态记为"未知"（`holding_object: null`），需要人工确认。
 
-## 颜色事先未知
+## 颜色：已选定红、绿、紫，但代码不依赖具体颜色
 
-积木和箱子的颜色在任务前不知道。视觉报告的是 HSV 数值，由 perception bridge 按色相分组，生成 `hue_014` 这样的颜色标签（见 [perception-bridge.md](perception-bridge.md)）。调度器接受任何颜色标签，积木送到**标签相同**的箱子（不区分大小写、忽略首尾空格）。实际上 perception bridge 给每块积木的颜色字段填的是积木自己的 ID，并按颜色相似度为它选出一个箱子、用同一个 ID 登记，所以颜色事先未知、两种颜色分进同一组也没关系（见 [perception-bridge.md](perception-bridge.md)）。`colors` 参数只在想限制可接受的标签时才设置。
+团队选定的积木颜色是红色、绿色和紫色（箱子同色），但代码里没有写死这三种颜色，换成别的颜色也能工作。视觉报告的是 HSV 数值，由 perception bridge 按色相分组，生成 `hue_014` 这样的颜色标签（见 [perception-bridge.md](perception-bridge.md)）。调度器接受任何颜色标签，积木送到**标签相同**的箱子（不区分大小写、忽略首尾空格）。实际上 perception bridge 给每块积木的颜色字段填的是积木自己的 ID，并按颜色相似度为它选出一个箱子、用同一个 ID 登记，所以即使光照让颜色偏移、两种颜色分进同一组也没关系（见 [perception-bridge.md](perception-bridge.md)）。`colors` 参数只在想限制可接受的标签时才设置。
 
 ## 排队太久的积木
 
