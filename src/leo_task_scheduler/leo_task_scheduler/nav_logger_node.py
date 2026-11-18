@@ -11,7 +11,7 @@ Interfaces:
   log  one line per event, e.g.
        TURN current (1.20, 0.40, 95 deg) -> target (3.00, 2.00, 45 deg) dist 2.41 m
             bearing -13 deg turned +32 deg
-  csv  ~/.ros/nav_log/nav_<date>_<time>.csv (`csv_dir`, empty = no file)
+  csv  `~/.ros/nav_log/nav_<date>_<time>.csv` (`csv_dir`, empty = no file)
 
 Events (turn_log.py): goal (new target), turn (heading changed by turn_threshold_deg
 since the last event), stop (came to rest), state (mission phase changed). Each line

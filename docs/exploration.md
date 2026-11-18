@@ -86,7 +86,7 @@ ros2 topic echo /explore/status            # explore_lite 自己的状态
   - 只用雷达地图会漏积木；
   - 有一块积木被围住、到不了时，会一直重复搜索，直到时限；
   - 中心点 bug 的复现和修复。
-- **ROS 2 Jazzy**：GitHub Actions 在 `ros:jazzy-ros-base` 容器里编译 explore_lite 和我们的包，启动模拟任务，并要求最终状态是 `COMPLETED / all_delivered`（`.github/workflows/ros-jazzy.yml`，`ci/e2e_mock_mission.py`）。新旧两种探索器各跑一次。
+- **ROS 2 Jazzy**：GitHub Actions 在 `ros:jazzy-ros-base` 容器里编译 explore_lite 和我们的包，启动模拟任务，并要求最终状态是 `COMPLETED / all_delivered` （`.github/workflows/ros-jazzy.yml` ，`ci/e2e_mock_mission.py` ）。新旧两种探索器各跑一次。
 - **实车**：还没有测试。
 
 ## 限制

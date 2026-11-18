@@ -4,7 +4,7 @@
                                 {color: {h,s,v}, position: {x,y,z}, type}, positions
                                 relative to the robot centre)
   sub  /map                     nav_msgs/OccupancyGrid               (for parking poses)
-  tf   <detection frame> -> map, map -> base_footprint
+  tf   `<detection frame>` -> map, map -> base_footprint
   srv  /task_scheduler/submit_target, /task_scheduler/register_bin  (clients)
 
 For every detection: decide block or bin from `type` (bin_types), group its HSV colour
