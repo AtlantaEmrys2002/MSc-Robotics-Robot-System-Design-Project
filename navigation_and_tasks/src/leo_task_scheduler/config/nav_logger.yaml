@@ -1,0 +1,11 @@
+# Direction-change log for the hardware team (launch/mission.launch.py).
+nav_logger:
+  ros__parameters:
+    global_frame: map
+    base_frame: base_footprint
+    plan_topic: /plan               # Nav2 planner_server global plan; target = its last pose
+    turn_threshold_deg: 30.0        # log when the heading changed this much since the last line
+    still_speed: 0.02               # m/s (and rad/s) below which the robot counts as stopped
+    still_time_sec: 1.0             # log STOP after standing still this long
+    rate_hz: 10.0                   # pose sampling rate
+    csv_dir: ~/.ros/nav_log         # one CSV per run; "" = log lines only
