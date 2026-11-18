@@ -8,7 +8,12 @@ Started here (each can be switched off):
   * laser_filters chain   /scan -> /scan_filtered        use_laser_filter:=true
   * slam_toolbox          online async mapping           slam:=true
   * static TF base_link -> laser (until the URDF has it)  publish_lidar_tf:=false
+  * robot_localization EKF: odom -> base_footprint        ekf:=false
   * Nav2 navigation stack (navigation_launch.py, no AMCL / map_server)
+
+ekf:=true is only for the case that LeoOS does not publish odom -> base_footprint itself.
+The EKF fuses the wheel odometry with the LeoCore IMU (config/ekf.yaml), and Nav2's
+odom_topic is switched from /wheel_odom_with_covariance to /odometry/filtered.
 
 Team agreement: during development each member may run their own SLAM (slam:=true, the
 default). For integration and the final demo, Omer starts slam_toolbox and navigation is
@@ -21,12 +26,16 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
+from nav2_common.launch import RewrittenYaml
+
+WHEEL_ODOM = '/wheel_odom_with_covariance'
+EKF_ODOM = '/odometry/filtered'
 
 
 def generate_launch_description():
-    """Launch laser filter, optional slam_toolbox, optional lidar TF and the Nav2 stack (no prior map, RQ4.1)."""
+    """Launch laser filter, optional slam_toolbox, lidar TF and EKF, and the Nav2 stack (no prior map, RQ4.1)."""
     share = get_package_share_directory('leo_rover_navigation')
     nav2_launch = os.path.join(
         get_package_share_directory('nav2_bringup'), 'launch', 'navigation_launch.py')
@@ -68,6 +77,13 @@ def generate_launch_description():
         DeclareLaunchArgument('lidar_y', default_value='0.0', description='MEASURE [m]'),
         DeclareLaunchArgument('lidar_z', default_value='0.2', description='MEASURE [m]'),
         DeclareLaunchArgument('lidar_yaw', default_value='0.0', description='MEASURE [rad]'),
+        DeclareLaunchArgument(
+            'ekf', default_value='false',
+            description='Start robot_localization (wheel odometry + IMU) to publish '
+                        'odom -> base_footprint. Only if LeoOS does not publish it'),
+        DeclareLaunchArgument(
+            'ekf_params_file', default_value=os.path.join(share, 'config', 'ekf.yaml'),
+            description='robot_localization parameters (only used when ekf:=true)'),
     ]
 
     laser_filter = Node(
@@ -95,6 +111,24 @@ def generate_launch_description():
         condition=IfCondition(LaunchConfiguration('publish_lidar_tf')),
     )
 
+    ekf = Node(
+        package='robot_localization',
+        executable='ekf_node',
+        name='ekf_filter_node',
+        output='screen',
+        parameters=[LaunchConfiguration('ekf_params_file'), {'use_sim_time': use_sim_time}],
+        condition=IfCondition(LaunchConfiguration('ekf')),
+    )
+
+    # Nav2 reads odometry from the EKF output when ekf:=true, otherwise from LeoOS.
+    odom_topic = PythonExpression([
+        f"'{EKF_ODOM}' if '", LaunchConfiguration('ekf'), f"'.lower() == 'true' else '{WHEEL_ODOM}'"])
+    nav2_params = RewrittenYaml(
+        source_file=LaunchConfiguration('params_file'),
+        param_rewrites={'odom_topic': odom_topic},
+        convert_types=True,
+    )
+
     slam = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(slam_launch),
         launch_arguments={
@@ -108,10 +142,10 @@ def generate_launch_description():
         PythonLaunchDescriptionSource(nav2_launch),
         launch_arguments={
             'use_sim_time': use_sim_time,
-            'params_file': LaunchConfiguration('params_file'),
+            'params_file': nav2_params,
             'autostart': LaunchConfiguration('autostart'),
             'use_composition': 'False',
         }.items(),
     )
 
-    return LaunchDescription(args + [laser_filter, lidar_tf, slam, nav2])
+    return LaunchDescription(args + [laser_filter, lidar_tf, ekf, slam, nav2])

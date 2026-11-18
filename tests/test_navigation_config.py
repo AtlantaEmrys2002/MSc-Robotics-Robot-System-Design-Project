@@ -103,6 +103,22 @@ class Nav2ParamsTests(unittest.TestCase):
             self.assertEqual(params(self.nav2, node)['odom_topic'],
                              '/wheel_odom_with_covariance', node)
 
+    def test_every_odom_topic_is_switched_by_the_launch_file(self):
+        # navigation.launch.py rewrites every 'odom_topic' leaf (RewrittenYaml), so all
+        # odometry consumers follow the same source: LeoOS, or the EKF with ekf:=true.
+        found = {}
+
+        def walk(node, path):
+            if isinstance(node, dict):
+                for key, value in node.items():
+                    if key == 'odom_topic':
+                        found[path[0]] = value
+                    walk(value, path + [key])
+        walk(self.nav2, [])
+        self.assertEqual(set(found), {'bt_navigator', 'controller_server', 'velocity_smoother'})
+        for node, topic in found.items():
+            self.assertEqual(topic.lstrip('/'), 'wheel_odom_with_covariance', node)
+
     def test_speed_limits_consistent(self):
         mppi = params(self.nav2, 'controller_server')['FollowPath']
         smoother = params(self.nav2, 'velocity_smoother')
@@ -129,6 +145,30 @@ class SlamAndFilterTests(unittest.TestCase):
         self.assertLess(box['max_y'] - width / 2, GAP_MARGIN / 2)
 
 
+class EkfTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.ekf = params(load('ekf.yaml'), 'ekf_filter_node')
+
+    def test_frames_match_nav2_and_slam(self):
+        # Publishes odom -> base_footprint only; map -> odom stays with slam_toolbox.
+        self.assertEqual(self.ekf['odom_frame'], 'odom')
+        self.assertEqual(self.ekf['world_frame'], 'odom')
+        self.assertEqual(self.ekf['base_link_frame'], 'base_footprint')
+        self.assertTrue(self.ekf['two_d_mode'])
+        self.assertTrue(self.ekf['publish_tf'])
+
+    def test_inputs(self):
+        self.assertEqual(self.ekf['odom0'], '/wheel_odom_with_covariance')
+        odom, imu = self.ekf['odom0_config'], self.ekf['imu0_config']
+        self.assertEqual(len(odom), 15)
+        self.assertEqual(len(imu), 15)
+        # Velocities only: no drifting wheel pose, no orientation from the raw IMU.
+        self.assertFalse(any(odom[:6]))
+        self.assertTrue(odom[6] and odom[11])       # vx and vyaw from the wheels
+        self.assertEqual([i for i, v in enumerate(imu) if v], [11])  # gyro yaw rate
+
+
 class LaunchFileTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -151,10 +191,19 @@ class LaunchFileTests(unittest.TestCase):
 
     def test_expected_arguments(self):
         self.assertTrue({'use_sim_time', 'autostart', 'params_file', 'slam', 'slam_params_file',
-                         'use_laser_filter', 'publish_lidar_tf'} <= self.declared_args())
+                         'use_laser_filter', 'publish_lidar_tf', 'ekf',
+                         'ekf_params_file'} <= self.declared_args())
+
+    def test_ekf_off_by_default_and_switches_odom_topic(self):
+        self.assertRegex(self.source, r"'ekf', default_value='false'")
+        self.assertIn("EKF_ODOM = '/odometry/filtered'", self.source)
+        self.assertIn("WHEEL_ODOM = '/wheel_odom_with_covariance'", self.source)
+        self.assertIn("param_rewrites={'odom_topic': odom_topic}", self.source)
+        self.assertIn("'params_file': nav2_params", self.source)
 
     def test_config_files_referenced_exist(self):
-        for name in ('nav2_params.yaml', 'slam_toolbox_params.yaml', 'laser_filter.yaml'):
+        for name in ('nav2_params.yaml', 'slam_toolbox_params.yaml', 'laser_filter.yaml',
+                     'ekf.yaml'):
             with self.subTest(file=name):
                 self.assertIn(f"'{name}'", self.source)
                 self.assertTrue(os.path.exists(os.path.join(CONFIG, name)))

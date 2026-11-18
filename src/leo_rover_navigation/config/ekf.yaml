@@ -1,0 +1,47 @@
+# robot_localization EKF for the Leo Rover (ROS 2 Jazzy). Only started with ekf:=true.
+#
+# Use it ONLY if LeoOS does not already publish the odom -> base_footprint TF
+# (check: ros2 run tf2_ros tf2_echo odom base_footprint). Each TF must have exactly one
+# publisher, so never run this while LeoOS publishes that transform.
+#
+# Input:  /wheel_odom_with_covariance (LeoOS wheel odometry) + /imu/data_raw (LeoCore IMU)
+# Output: /odometry/filtered and the TF odom -> base_footprint.
+# With ekf:=true, navigation.launch.py points Nav2's odom_topic at /odometry/filtered.
+#
+# Fused state (15 values per *_config row):
+#   [x, y, z, roll, pitch, yaw, vx, vy, vz, vroll, vpitch, vyaw, ax, ay, az]
+# Only velocities are fused. The wheel odometry pose drifts and would fight the IMU, and
+# the raw IMU has no orientation. The gyroscope's yaw rate helps most on the skid-steer
+# Leo Rover, whose wheels slip when it turns.
+ekf_filter_node:
+  ros__parameters:
+    frequency: 30.0
+    sensor_timeout: 0.2
+    two_d_mode: true                 # planar robot: ignore z, roll and pitch
+    publish_tf: true
+
+    map_frame: map                   # map -> odom stays with slam_toolbox
+    odom_frame: odom
+    base_link_frame: base_footprint  # same base frame as Nav2 and slam_toolbox
+    world_frame: odom
+
+    odom0: /wheel_odom_with_covariance
+    odom0_config: [false, false, false,
+                   false, false, false,
+                   true,  true,  false,
+                   false, false, true,
+                   false, false, false]
+    odom0_differential: false
+    odom0_relative: false
+
+    # VERIFY on the robot: topic name (ros2 topic list) and that the Leo URDF has a TF
+    # from base_link to the IMU's frame_id. Delete the imu0 lines if there is no IMU topic.
+    imu0: /imu/data_raw
+    imu0_config: [false, false, false,
+                  false, false, false,
+                  false, false, false,
+                  false, false, true,
+                  false, false, false]
+    imu0_differential: false
+    imu0_relative: false
+    imu0_remove_gravitational_acceleration: true
