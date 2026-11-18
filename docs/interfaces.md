@@ -10,7 +10,7 @@
 | 里程计坐标系 | `odom` | 待实测（见 odom → base_footprint 一行） |
 | 底盘速度话题及类型 | `/cmd_vel`，`geometry_msgs/msg/Twist` | 已确认（Nav2 Jazzy 默认输出 Twist） |
 | 里程计话题 | `/wheel_odom_with_covariance`（`nav_msgs/msg/Odometry`）；LeoOS **没有** `/odom` 话题 | 话题已确认；类型待实测 |
-| odom → base_footprint TF | 需由底盘或 EKF 发布 | **待实测**：若没有，需要 robot_localization 融合轮速里程计和 `/imu/data_raw` |
+| odom → base_footprint TF | 需由底盘或 EKF 发布 | **待实测**：若底盘没有发布，导航用 `ekf:=true` 启动 robot_localization（`config/ekf.yaml`，融合轮速里程计和 `/imu/data_raw`），Nav2 改读 `/odometry/filtered` |
 | 底盘坐标系 | `base_footprint`（Leo URDF：base_footprint → base_link） | 待实测 |
 | 激光雷达 | RPLIDAR A2M12，`rplidar_ros` 的 `view_rplidar_a2m12_launch.py`；话题 `/scan`，frame `laser` | 型号已确认；frame_id 待实测 |
 | base_link → laser TF | 安装位置未定 | **Elkiya（HW）**：URDF 加入雷达前，用 `publish_lidar_tf:=true` 和 `lidar_*` 参数临时发布 |
@@ -53,7 +53,7 @@ map ──(slam_toolbox)──> odom ──(底盘/EKF)──> base_footprint �
 
 - **Omer**：`scan_topic: /scan_filtered`、`min_laser_range: 0.2`、`max_laser_range: 12.0`、`base_frame: base_footprint` 是否和他的配置一致。
 - **Elkiya**：雷达安装位置（x/y/z/yaw），以及机械臂行驶姿态下的整车外廓。
-- **实车**：odom → base_footprint 是否已有发布者。
+- **实车**：odom → base_footprint 是否已有发布者（没有则 `ekf:=true`）；IMU 话题名和 frame_id（`ekf.yaml` 默认 `/imu/data_raw`）。
 
 ## 验收
 

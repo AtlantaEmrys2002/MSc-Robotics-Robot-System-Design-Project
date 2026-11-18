@@ -17,7 +17,7 @@ ros2 topic list -t
 ```bash
 sudo apt update
 sudo apt install ros-jazzy-navigation2 ros-jazzy-nav2-bringup \
-  ros-jazzy-slam-toolbox ros-jazzy-laser-filters python3-colcon-common-extensions
+  ros-jazzy-slam-toolbox ros-jazzy-laser-filters ros-jazzy-robot-localization python3-colcon-common-extensions
 git clone https://github.com/Shine574269/leo-rover-navigation.git
 cd leo-rover-navigation
 source /opt/ros/jazzy/setup.bash
@@ -35,7 +35,7 @@ ros2 launch leo_rover_navigation navigation.launch.py --show-args
 ros2 launch rplidar_ros rplidar_a2m12_launch.py   # 课程文档用 view_ 版本，会同时开 RViz
 ```
 
-检查 `ros2 run tf2_ros tf2_echo odom base_footprint` 有输出。如果没有，先解决里程计 TF，导航跑不起来。
+检查 `ros2 run tf2_ros tf2_echo odom base_footprint` 有输出。如果没有，导航启动时加 `ekf:=true`：robot_localization 融合轮速里程计和 IMU，发布这段 TF（见 `config/ekf.yaml`）。如果已经有输出，不要开 EKF，否则会有两个发布者。
 
 ## 4. 启动 SLAM + 导航
 
@@ -55,6 +55,7 @@ ros2 launch leo_rover_navigation navigation.launch.py \
 | `use_laser_filter` | `true` | `/scan` → `/scan_filtered`，去掉车身上的点 |
 | `params_file` | 包内 `config/nav2_params.yaml` | 换参数文件时用绝对路径 |
 | `use_sim_time` | `false` | 仿真时设为 `true`，并且要有 `/clock` |
+| `ekf` | `false` | 只在 LeoOS 没有发布 odom → base_footprint 时设为 `true`；Nav2 随之改读 `/odometry/filtered` |
 
 启动 RViz：
 
