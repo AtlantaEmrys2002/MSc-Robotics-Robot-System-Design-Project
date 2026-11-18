@@ -53,6 +53,10 @@ TIME_LIMIT = 'time_limit'
 
 @dataclass(frozen=True)
 class Pose:
+    """Planar pose in the map frame: position (m) and heading yaw (rad).
+
+    All three values must be finite; a ValueError is raised otherwise.
+    """
     x: float
     y: float
     yaw: float
@@ -64,6 +68,13 @@ class Pose:
 
 @dataclass(frozen=True)
 class Target:
+    """A block reported by perception and queued for retrieval.
+
+    @param object_id      Unique ID for this mission (assigned by the perception bridge).
+    @param color          Colour label; the block is delivered to the bin with the same label.
+    @param object_pose    Block position (map frame).
+    @param approach_pose  Base parking pose from which the arm can reach the block (RQ1.2.1).
+    """
     object_id: str
     color: str
     object_pose: Pose
@@ -80,6 +91,13 @@ class Bin:
 
 @dataclass(frozen=True)
 class Command:
+    """One action requested by the scheduler from the ROS adapter.
+
+    @param token      Increasing number; a result is accepted only for the latest token.
+    @param operation  navigate | pick | place | explore | pause_explore | shutdown.
+    @param target     Block concerned (None for explore, pause_explore, home and shutdown).
+    @param pose       Goal pose for navigate, or the reference pose for pick/place.
+    """
     token: int
     operation: str          # navigate | pick | place | explore | pause_explore | shutdown
     target: Target = None   # None for explore / pause_explore / home / shutdown
@@ -97,6 +115,18 @@ class Scheduler:
     def __init__(self, colors=None, bins=None, home=Pose(0.0, 0.0, 0.0), expected_targets=3,
                  max_nav_retries=1, explore=True, return_home=False,
                  on_exhausted='return_home', max_pick_retries=3):
+        """Create a scheduler in the IDLE state.
+
+        @param colors            Optional list of accepted colour labels (None: accept any).
+        @param bins              Optional preconfigured bins, keyed by colour.
+        @param home              Start pose (map origin by default), used for returning home.
+        @param expected_targets  Number of blocks to deliver before the mission is complete.
+        @param max_nav_retries   Extra attempts for a failed navigation goal.
+        @param explore           Whether to request exploration while SEARCHING.
+        @param return_home       Drive back to the start after the last block.
+        @param on_exhausted      'return_home' | 'stop' | 'keep_searching' when the search ends.
+        @param max_pick_retries  Further grasp attempts after a failed pick (RQ2.4.1).
+        """
         if colors:
             if not all(isinstance(c, str) and c.strip() for c in colors):
                 raise ValueError('Colour names must be non-empty strings')
@@ -154,6 +184,11 @@ class Scheduler:
         return color
 
     def submit(self, target):
+        """Queue a block reported by perception (FIFO).
+
+        @param target  Target with a non-empty object ID that has not been submitted before.
+        @throws ValueError if the mission is closed/halted, the ID is reused or the colour is invalid.
+        """
         if self.closed or self.state in HALTED:
             raise ValueError('Mission is closed or halted')
         if not target.object_id.strip() or target.object_id in self.seen:
@@ -176,6 +211,7 @@ class Scheduler:
         return item
 
     def start(self):
+        """Start the mission: IDLE -> SEARCHING. Only allowed once."""
         if self.state != 'IDLE':
             raise ValueError('Mission can only start once')
         self.state = 'SEARCHING'
@@ -225,6 +261,14 @@ class Scheduler:
         self.state = 'RETURNING_HOME'
 
     def next_command(self):
+        """Return the next Command to execute, or None if nothing should run now.
+
+        Called repeatedly by the adapter. While a command is pending, or the mission is idle
+        or halted, it returns None. It drives all state transitions that need no external
+        result: starting exploration, pausing it before a goal is sent, choosing the next
+        queued block, turning on the spot while waiting for an unseen bin, returning home
+        and shutting down.
+        """
         if self.pending or self.state in HALTED or self.state == 'IDLE':
             return None
         if self.state == 'WAITING_FOR_BIN':
@@ -277,6 +321,20 @@ class Scheduler:
     # ----- results ---------------------------------------------------------------------
 
     def finish(self, token, success, holding=None, message=''):
+        """Report the result of the pending command.
+
+        Late or duplicate results (wrong token) are ignored. Failed navigation is retried up to
+        max_nav_retries times; a failed grasp with an empty gripper is retried up to
+        max_pick_retries times, then the block is given up (RQ2.4.1); a block lost while
+        placing sends the mission back to SEARCHING (RQ2.4); any uncertain payload state is an
+        ERROR.
+
+        @param token    Token of the command being reported.
+        @param success  Whether the action succeeded.
+        @param holding  For pick/place: whether the gripper holds a block (None if unknown).
+        @param message  Optional reason, used as the error text on failure.
+        @return True if the result was accepted, False if it was ignored.
+        """
         if self.pending is None or token != self.pending.token:
             return False  # Ignore duplicate/late callbacks, including after stop.
         command = self.pending
@@ -383,6 +441,10 @@ class Scheduler:
             self.fail('No bin registered for colour ' + repr(self.active.color))
 
     def fail(self, message):
+        """Latch the mission in ERROR with the given message.
+
+        If a pick or place was in progress the payload state becomes unknown (holding = None).
+        """
         if self.pending and self.pending.operation in ('pick', 'place'):
             self.holding = None
         self.pending = None
@@ -390,6 +452,10 @@ class Scheduler:
         self.error = message
 
     def stop(self):
+        """Latch the mission in STOPPED (stop request from the operator).
+
+        The payload state becomes unknown if a pick or place was in progress.
+        """
         if self.pending and self.pending.operation in ('pick', 'place'):
             self.holding = None
         self.pending = None
@@ -397,6 +463,12 @@ class Scheduler:
         self.error = 'Stop requested; confirm all actions stopped and reconcile payload'
 
     def snapshot(self):
+        """Return a JSON-serialisable summary of the mission state.
+
+        Published on ~/status by the ROS adapter; includes the state, queued/completed/
+        given-up blocks, known bins (map frame, RQ4.3.1), payload and exploration flags,
+        outcome and error text.
+        """
         return {
             'state': self.state,
             'active_object': self.active.object_id if self.active else None,

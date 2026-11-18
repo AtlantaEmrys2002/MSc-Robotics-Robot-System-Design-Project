@@ -25,6 +25,7 @@ FREE, OCCUPIED, UNKNOWN = 0, 100, -1
 
 @dataclass
 class Thing:
+    """A block or bin in the fake arena, with its measured HSV colour and shape."""
     ident: str
     color: str
     x: float
@@ -79,6 +80,7 @@ LAYOUTS = {
 @dataclass
 class World:
     # Arena = inside of the walls, map frame (the start pose is the origin, facing +x).
+    """Fake test arena (ROS-independent): ground-truth map, lidar-revealed map, fake perception, Nav2 and arm."""
     x_min: float = -1.0
     x_max: float = 7.0
     y_min: float = -1.5
@@ -118,11 +120,13 @@ class World:
     # ----- layout ----------------------------------------------------------------------
 
     def in_arena(self, x, y):
+        """True if (x, y) lies inside the arena walls."""
         if self.outline is None:
             return self.x_min <= x <= self.x_max and self.y_min <= y <= self.y_max
         return inside(self.outline, x, y)
 
     def box(self, x0, x1, y0, y1):
+        """Mark the rectangle [x0, x1] x [y0, y1] as occupied in the ground-truth map."""
         self._inflated = {}
         for i in range(self.width * self.height):
             x, y = self.center(i % self.width, i // self.width)
@@ -130,6 +134,7 @@ class World:
                 self.truth[i] = OCCUPIED
 
     def default_layout(self):
+        """Place the walls, blocks on podiums and bins of the selected layout."""
         _, walls, blocks = LAYOUTS[self.layout]
         # Walls / obstacles that hide parts of the arena from the start (A19, C3).
         for wall in walls:
@@ -148,21 +153,26 @@ class World:
     # ----- grid helpers ----------------------------------------------------------------
 
     def center(self, cx, cy):
+        """World coordinates of the centre of cell (cx, cy)."""
         return (self.origin_x + (cx + 0.5) * self.resolution,
                 self.origin_y + (cy + 0.5) * self.resolution)
 
     def cell(self, x, y):
+        """Cell containing world point (x, y)."""
         return (int((x - self.origin_x) // self.resolution),
                 int((y - self.origin_y) // self.resolution))
 
     def in_grid(self, cx, cy):
+        """True if cell (cx, cy) lies inside the grid."""
         return 0 <= cx < self.width and 0 <= cy < self.height
 
     def occupied(self, x, y):
+        """True if (x, y) is occupied or outside the grid."""
         cx, cy = self.cell(x, y)
         return not self.in_grid(cx, cy) or self.truth[cy * self.width + cx] == OCCUPIED
 
     def clearance(self, x, y, radius):
+        """True if no occupied cell lies within `radius` of (x, y)."""
         steps = max(1, ceil(radius / self.resolution))
         for k in range(steps + 1):
             r = radius * k / steps
@@ -205,6 +215,7 @@ class World:
                 r += self.resolution / 2
 
     def map_data(self):
+        """Full-size map with cells not yet seen by the lidar set to unknown."""
         return [t if k else UNKNOWN for t, k in zip(self.truth, self.known)]
 
     def slam_map(self, margin_cells=10):
@@ -231,6 +242,7 @@ class World:
                 x1 - x0 + 1, y1 - y0 + 1, data)
 
     def known_fraction(self):
+        """Fraction of the arena already seen by the lidar."""
         cells = [i for i in range(self.width * self.height)
                  if self.in_arena(*self.center(i % self.width, i // self.width))]
         return sum(self.known[i] for i in cells) / len(cells)
@@ -263,6 +275,7 @@ class World:
         return self.in_arena(x, y) and self.clearance(x, y, robot_radius)
 
     def set_pose(self, x, y, yaw, reveal=True):
+        """Move the fake robot; optionally reveal the map from the new pose."""
         self.robot[:] = [x, y, yaw]
         if reveal:
             self.reveal()
@@ -358,6 +371,7 @@ class World:
         return True
 
     def find(self, kind, ident=None, color=None):
+        """First thing of the given kind (and ID / colour, if given), or None."""
         for thing in self.things:
             if thing.kind == kind and (ident is None or thing.ident == ident) and \
                     (color is None or thing.color == color.strip().lower()):
@@ -404,4 +418,5 @@ class World:
         return True, 'placed'
 
     def holding(self):
+        """True if the fake arm holds a block."""
         return any(t.held for t in self.things)

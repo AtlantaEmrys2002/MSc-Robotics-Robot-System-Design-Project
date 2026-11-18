@@ -19,8 +19,20 @@ from .frontier_exploration import UNKNOWN, Grid
 
 
 class CameraCoverage:
+    """Record of the map cells the detection camera has looked at (RQ4.1.1).
+
+    Covered cells are stored by world-coordinate keys, so SLAM map growth or origin
+    changes do not lose them.
+    """
     def __init__(self, range_m=2.0, fov_deg=80.0, robot_radius_m=0.25,
                  free_threshold=20, obstacle_threshold=65):
+        """@param range_m             Distance up to which the camera recognises blocks (m).
+        @param fov_deg             Horizontal field of view of the camera (degrees).
+        @param robot_radius_m      Area around the robot always counted as seen.
+        @param free_threshold      Highest occupancy value treated as free.
+        @param obstacle_threshold  Occupancy value from which a cell blocks the line of sight.
+        @throws ValueError for a non-positive range, an invalid field of view or a negative radius.
+        """
         if range_m <= 0 or not 0 < fov_deg <= 360 or robot_radius_m < 0:
             raise ValueError('Invalid camera coverage parameters')
         self.range = range_m
@@ -36,6 +48,7 @@ class CameraCoverage:
         # Cell centres lie at (k + phase + 0.5) * res, so this is an exact integer for a
         # centre. (Plain round(x / res) put two neighbouring centres on one key whenever
         # x / res ended in .5: round-half-to-even merged cells and overstated coverage.)
+        """Integer key of the map cell centred at world point (x, y)."""
         return (round(x / self.resolution - self.phase[0] - 0.5),
                 round(y / self.resolution - self.phase[1] - 0.5))
 
@@ -88,6 +101,7 @@ class CameraCoverage:
                     grid.origin_y, tuple(data), grid.origin_yaw)
 
     def covered_fraction(self, grid: Grid):
+        """Fraction (0-1) of the free cells of `grid` already seen by the camera."""
         free = [i for i, v in enumerate(grid.data) if 0 <= v <= self.free_threshold]
         if not free:
             return 0.0

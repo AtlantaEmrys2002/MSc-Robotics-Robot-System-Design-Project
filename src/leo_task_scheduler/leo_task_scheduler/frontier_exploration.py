@@ -21,6 +21,10 @@ NEIGHBORS8 = NEIGHBORS4 + ((1, 1), (1, -1), (-1, 1), (-1, -1))
 
 @dataclass(frozen=True)
 class Grid:
+    """Occupancy grid compatible with nav_msgs/OccupancyGrid (values -1 unknown, 0-100).
+
+    @throws ValueError for invalid metadata, wrong cell count or out-of-range values.
+    """
     width: int
     height: int
     resolution: float
@@ -41,17 +45,21 @@ class Grid:
             raise ValueError("Occupancy values must be integers in [-1, 100]")
 
     def index(self, x, y):
+        """Row-major index of cell (x, y) in `data`."""
         return y * self.width + x
 
     def in_bounds(self, x, y):
+        """True if cell (x, y) lies inside the grid."""
         return 0 <= x < self.width and 0 <= y < self.height
 
     def world(self, x, y):
+        """World coordinates of the centre of cell (x, y), honouring the origin yaw."""
         a, b = (x + 0.5) * self.resolution, (y + 0.5) * self.resolution
         return (self.origin_x + a*cos(self.origin_yaw) - b*sin(self.origin_yaw),
                 self.origin_y + a*sin(self.origin_yaw) + b*cos(self.origin_yaw))
 
     def cell(self, wx, wy):
+        """Cell (x, y) containing world point (wx, wy); may lie outside the grid."""
         dx, dy = wx - self.origin_x, wy - self.origin_y
         x = (dx*cos(self.origin_yaw) + dy*sin(self.origin_yaw)) / self.resolution
         y = (-dx*sin(self.origin_yaw) + dy*cos(self.origin_yaw)) / self.resolution
@@ -60,6 +68,7 @@ class Grid:
 
 @dataclass(frozen=True)
 class FrontierGoal:
+    """A frontier goal: position, heading towards the unknown side, cluster size and path length (m)."""
     x: float
     y: float
     yaw: float
@@ -68,8 +77,20 @@ class FrontierGoal:
 
 
 class FrontierExplorer:
+    """Chooses the nearest reachable frontier on an occupancy grid (legacy explorer).
+
+    A frontier is a traversable free cell next to an unknown cell. Goals are always on
+    reachable known free cells, never in unknown or occupied space.
+    """
     def __init__(self, *, free_threshold=20, obstacle_threshold=65,
                  robot_radius_m=0.25, min_frontier_cells=2, bounds=None):
+        """@param free_threshold      Highest occupancy value treated as free.
+        @param obstacle_threshold  Occupancy value from which a cell is an obstacle.
+        @param robot_radius_m      Inflation radius around obstacles.
+        @param min_frontier_cells  Smallest frontier cluster considered.
+        @param bounds              Optional arena box [x_min, x_max, y_min, y_max] (map frame).
+        @throws ValueError for invalid thresholds, radius, cluster size or bounds.
+        """
         if not (0 <= free_threshold < obstacle_threshold <= 100):
             raise ValueError("Invalid occupancy thresholds")
         if robot_radius_m < 0 or min_frontier_cells < 1:
@@ -91,17 +112,24 @@ class FrontierExplorer:
         self.last_reason = ''
 
     def inside_bounds(self, x, y):
+        """True if (x, y) is inside the arena bounds (always true without bounds)."""
         if self.bounds is None:
             return True
         x_min, x_max, y_min, y_max = self.bounds
         return x_min <= x <= x_max and y_min <= y <= y_max
 
     def blacklist_goal(self, x, y, radius_m=0.5):
+        """Ignore frontier goals within `radius_m` of (x, y) from now on."""
         if radius_m <= 0:
             raise ValueError("Blacklist radius must be positive")
         self.blacklist.append((x, y, radius_m))
 
     def choose(self, grid: Grid, robot_x: float, robot_y: float):
+        """Return the best FrontierGoal for the robot at (robot_x, robot_y), or None.
+
+        Goals are ranked by path length, then cluster size. When None is returned,
+        last_reason is 'no_frontier' (nothing reachable left) or 'robot_not_free'.
+        """
         if not all(isfinite(v) for v in (robot_x, robot_y)):
             raise ValueError("Invalid robot location")
         w, h = grid.width, grid.height

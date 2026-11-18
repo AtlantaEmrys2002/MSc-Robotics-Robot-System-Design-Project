@@ -22,6 +22,11 @@ BINS = {
 
 
 def main():
+    """Run a simulated mission on the core scheduler and print each command and outcome.
+
+    Options: --fail navigation|pick|place injects a failure; --missing leaves one block
+    undiscovered (search exhausted, RQ4.4.1).
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--fail', choices=['navigation', 'pick', 'place'])
     parser.add_argument('--missing', action='store_true',

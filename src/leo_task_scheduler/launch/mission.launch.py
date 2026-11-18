@@ -19,6 +19,7 @@ from launch_ros.actions import Node
 
 
 def generate_launch_description():
+    """Launch the task scheduler, exploration (explore_lite + coverage gate, or the legacy explorer), nav_logger and perception bridge."""
     share = get_package_share_directory('leo_task_scheduler')
     use_sim_time = LaunchConfiguration('use_sim_time')
     sim = {'use_sim_time': use_sim_time}

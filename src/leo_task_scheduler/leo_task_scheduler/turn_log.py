@@ -39,15 +39,22 @@ PHASES = {
 
 
 def phase(state):
+    """Short mission-phase name for a scheduler state (e.g. SEARCHING -> 'exploring')."""
     return PHASES.get(state, (state or 'unknown').lower())
 
 
 def wrap(a):
+    """Wrap an angle to [-pi, pi)."""
     return (a + pi) % (2 * pi) - pi
 
 
 @dataclass
 class Event:
+    """One logged navigation event: goal, turn, stop or state.
+
+    Carries the time, current pose, target pose, angle turned and the mission context
+    (phase, whether a block is carried, block ID).
+    """
     t: float
     kind: str          # 'goal' | 'turn' | 'stop'
     x: float
@@ -61,6 +68,7 @@ class Event:
 
     @property
     def distance(self):
+        """Straight-line distance to the target (m), or None without a target."""
         if self.target is None:
             return None
         return hypot(self.target[0] - self.x, self.target[1] - self.y)
@@ -74,6 +82,7 @@ class Event:
                             - self.yaw))
 
     def text(self):
+        """One-line human-readable description of the event."""
         cur = 'current (%.2f, %.2f, %.0f deg)' % (self.x, self.y, degrees(self.yaw))
         if self.target is None:
             tgt = 'target none'
@@ -87,6 +96,7 @@ class Event:
         return '%-5s %s -> %s%s%s' % (self.kind.upper(), cur, tgt, extra, status)
 
     def csv_row(self):
+        """The event as a CSV row matching CSV_HEADER."""
         tx = ty = tyaw = dist = bearing = ''
         if self.target is not None:
             tx, ty, tyaw = ('%.3f' % self.target[0], '%.3f' % self.target[1],
@@ -107,8 +117,14 @@ CSV_HEADER = ['time_s', 'event', 'status', 'carrying', 'block',
 
 
 class TurnLog:
+    """Detects goal, turn, stop and state events from a stream of robot poses (ROS-independent)."""
     def __init__(self, turn_threshold_deg=30.0, still_speed=0.02, still_time=1.0,
                  same_target_m=0.05):
+        """@param turn_threshold_deg  Heading change that counts as a turn.
+        @param still_speed         Linear (m/s) and angular (rad/s) speed below which the robot is still.
+        @param still_time          Time the robot must be still before a 'stop' event (s).
+        @param same_target_m       A target closer than this to the previous one is not a new goal.
+        """
         self.threshold = radians(turn_threshold_deg)
         self.still_speed = still_speed      # m/s and rad/s below which the robot is still
         self.still_time = still_time
@@ -149,6 +165,7 @@ class TurnLog:
         return self._stamp([Event(t, 'goal', pose[0], pose[1], pose[2], target)])
 
     def update(self, t, x, y, yaw):
+        """Feed the current pose at time t; returns the turn/stop events it triggers."""
         self.pose_now = (x, y, yaw)
         events = []
         if self.ref_yaw is None:

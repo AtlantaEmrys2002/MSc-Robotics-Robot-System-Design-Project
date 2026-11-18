@@ -11,7 +11,7 @@ Interfaces:
   log  one line per event, e.g.
        TURN current (1.20, 0.40, 95 deg) -> target (3.00, 2.00, 45 deg) dist 2.41 m
             bearing -13 deg turned +32 deg
-  csv  ~/.ros/nav_log/nav_<date>_<time>.csv (`csv_dir`, empty = no file)
+  csv  `~/.ros/nav_log/nav_<date>_<time>.csv` (`csv_dir`, empty = no file)
 
 Events (turn_log.py): goal (new target), turn (heading changed by turn_threshold_deg
 since the last event), stop (came to rest), state (mission phase changed). Each line
@@ -36,11 +36,18 @@ from .turn_log import CSV_HEADER, TurnLog
 
 
 def yaw_of(q):
+    """Heading (rad) of a geometry_msgs quaternion."""
     return math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
 
 
 class NavLogger(Node):
+    """ROS 2 node 'nav_logger': logs direction changes with current and target pose.
+
+    Used for drive tuning and as RQ1/RQ4 verification evidence; writes each event to the
+    log and, if csv_dir is set, to a CSV file.
+    """
     def __init__(self):
+        """Declare parameters, open the CSV file and create subscriptions and the timer."""
         super().__init__('nav_logger')
         p = self.declare_parameter
         self.frame = p('global_frame', 'map').value
@@ -68,9 +75,11 @@ class NavLogger(Node):
         self.create_timer(1.0 / float(p('rate_hz', 10.0).value), self.tick)
 
     def now(self):
+        """Seconds since the node started (monotonic clock)."""
         return time.monotonic() - self.t0
 
     def pose(self):
+        """Robot pose (x, y, yaw) in the map frame from TF, or None."""
         try:
             t = self.tf_buffer.lookup_transform(self.frame, self.base_frame, Time())
         except TransformException:
@@ -79,6 +88,7 @@ class NavLogger(Node):
                 yaw_of(t.transform.rotation))
 
     def on_plan(self, msg):
+        """New Nav2 global plan: its last pose becomes the navigation target."""
         if not msg.poses:
             return
         if msg.header.frame_id and msg.header.frame_id != self.frame:
@@ -88,6 +98,7 @@ class NavLogger(Node):
         self.emit(self.log.set_target(self.now(), target, self.pose()))
 
     def on_status(self, msg):
+        """Scheduler status (JSON): update the mission phase, payload and active block."""
         try:
             s = json.loads(msg.data)
         except ValueError:
@@ -96,11 +107,13 @@ class NavLogger(Node):
                                       s.get('active_object') or ''))
 
     def tick(self):
+        """Timer callback: feed the current pose to TurnLog."""
         pose = self.pose()
         if pose is not None:
             self.emit(self.log.update(self.now(), *pose))
 
     def emit(self, events):
+        """Log each event and append it to the CSV file."""
         for event in events:
             self.get_logger().info(event.text())
             if self.writer is not None:
@@ -108,12 +121,14 @@ class NavLogger(Node):
                 self.file.flush()
 
     def destroy_node(self):
+        """Close the CSV file before destroying the node."""
         if self.file is not None:
             self.file.close()
         super().destroy_node()
 
 
 def main(args=None):
+    """Entry point: spin the navigation logger node."""
     rclpy.init(args=args, signal_handler_options=SignalHandlerOptions.NO)
     node = None
     try:

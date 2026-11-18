@@ -29,11 +29,26 @@ from .colour import ColourFeature
 
 
 def normalize_color(name):
+    """Normalise a colour label as the scheduler does (strip, lower case)."""
     return name.strip().lower()
 
 
 @dataclass
 class Track:
+    """One tracked block or bin in the map frame.
+
+    @param ident          Stable ID (e.g. 'hue_015_1' for a block, 'bin_2' for a bin).
+    @param kind           'block' or 'bin'.
+    @param color          Colour label (the most frequently seen one).
+    @param x,y            Running-mean position (m, map frame).
+    @param hits           Number of detections merged into this track.
+    @param last_seen      Time of the latest detection (s).
+    @param last_reported  Time it was last sent to the scheduler, or None.
+    @param shape          Last shape reported by perception (passed to the arm).
+    @param votes          Colour label -> number of detections.
+    @param feature        Average colour (ColourFeature), when HSV is given.
+    @param alias_of       For alias bin entries: the physical bin they refer to.
+    """
     ident: str
     kind: str
     color: str
@@ -48,6 +63,7 @@ class Track:
     alias_of: str = ''      # for alias bin entries: the bin label they point to
 
     def update(self, x, y, stamp):
+        """Merge a new detection: running-mean position (slowly forgetting old samples) and last-seen time."""
         self.hits += 1
         w = 1.0 / min(self.hits, 20)  # running mean, slowly forgetting very old samples
         self.x += (x - self.x) * w
@@ -56,12 +72,30 @@ class Track:
 
 
 class DetectionTracker:
+    """Merges per-frame map-frame detections into stable block and bin tracks.
+
+    See the module description for the association, filtering and block-to-bin matching
+    rules (RQ3.9.2: each object is added only once).
+    """
     def __init__(self, assoc_radius_m=0.3, min_hits=3,
                  bin_exclusion_radius_m=0.35, robot_exclusion_radius_m=0.45,
                  report_period_s=3.0, bin_moved_m=0.1, expected_bins=3,
                  alias_max_distance=0.25, alias_sure_distance=0.08,
                  colour_space=(180.0, 255.0, 60.0),
                  bin_assoc_radius_m=0.2):
+        """@param assoc_radius_m            Detections closer than this belong to the same block.
+        @param min_hits                  Detections needed before an object is reported.
+        @param bin_exclusion_radius_m    Ignore block detections this close to a known bin.
+        @param robot_exclusion_radius_m  Ignore block detections this close to the robot (carried block).
+        @param report_period_s           Minimum time between reports of the same track.
+        @param bin_moved_m               Re-send a bin if it moves further than this.
+        @param expected_bins             Number of bins; one-to-one matching once all are seen.
+        @param alias_max_distance        Largest colour distance for a same-label bin match.
+        @param alias_sure_distance       Colour distance for a sure match to a bin of another label.
+        @param colour_space              (hue_max, sv_max, min_saturation) for ColourFeature.
+        @param bin_assoc_radius_m        Detections closer than this belong to the same bin.
+        @throws ValueError for a non-positive radius or min_hits < 1.
+        """
         if assoc_radius_m <= 0 or min_hits < 1:
             raise ValueError('Invalid tracker parameters')
         self.assoc_radius = assoc_radius_m
@@ -88,6 +122,7 @@ class DetectionTracker:
         return '%s_%d' % (color.replace(' ', '_'), self._counters[color])
 
     def near_bin(self, x, y):
+        """True if (x, y) is within bin_exclusion_radius_m of any known bin."""
         return any(hypot(x - b.x, y - b.y) < self.bin_exclusion for b in self.bins.values())
 
     def _colour(self, track, color, hsv):
@@ -235,6 +270,7 @@ class DetectionTracker:
         return due
 
     def mark_reported(self, track, now, accepted):
+        """Record that `track` was sent at time `now`; remember an accepted bin's position."""
         track.last_reported = now
         if track.kind == 'bin' and accepted:
             self.bin_reported[track.color] = (track.x, track.y)

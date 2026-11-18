@@ -26,6 +26,7 @@ from launch_ros.actions import Node
 
 
 def generate_launch_description():
+    """Launch laser filter, optional slam_toolbox, optional lidar TF and the Nav2 stack (no prior map, RQ4.1)."""
     share = get_package_share_directory('leo_rover_navigation')
     nav2_launch = os.path.join(
         get_package_share_directory('nav2_bringup'), 'launch', 'navigation_launch.py')

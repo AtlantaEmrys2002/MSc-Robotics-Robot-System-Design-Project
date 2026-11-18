@@ -27,6 +27,18 @@ from .frontier_exploration import Grid
 
 @dataclass(frozen=True)
 class ApproachConfig:
+    """Robot and arm geometry used to plan a parking pose.
+
+    @param length_m          Robot footprint length (m), same as nav2_params.yaml.
+    @param width_m           Robot footprint width (m), including the stowed arm.
+    @param padding_m         Footprint padding (m), same as the Nav2 footprint_padding.
+    @param arm_x_m           Arm base distance ahead of base_footprint (m); to be measured.
+    @param max_reach_m       Maximum object-to-arm-base distance (0.25 m, RQ1.2.1 / RQ1.3.1).
+    @param keepout_radius_m  Radius around the object kept clear of the robot (podium or bin).
+    @param standoff_step_m   Standoff search step (m).
+    @param angle_step_deg    Approach-direction search step (degrees).
+    @param free_threshold    Highest occupancy value still treated as free.
+    """
     length_m: float = 0.425        # robot footprint (MEASURE, same as nav2_params.yaml)
     width_m: float = 0.448
     padding_m: float = 0.02        # same as nav2 footprint_padding
@@ -40,21 +52,30 @@ class ApproachConfig:
     @property
     def min_standoff(self):
         # Robot front plus padding must stay outside the object's keep-out disc.
+        """Smallest standoff: robot half-length plus padding plus the object's keep-out radius."""
         return self.length_m / 2 + self.padding_m + self.keepout_radius_m
 
     @property
     def max_standoff(self):
+        """Largest standoff that keeps the object within max_reach_m of the arm base."""
         return self.arm_x_m + self.max_reach_m
 
 
 @dataclass(frozen=True)
 class Approach:
+    """A planned parking pose (map frame) facing the object.
+
+    @param x,y       Position of base_footprint (m).
+    @param yaw       Heading towards the object (rad).
+    @param standoff  Distance from base_footprint to the object centre (m).
+    """
     x: float
     y: float
     yaw: float
     standoff: float
 
     def arm_distance(self, cfg):
+        """Horizontal object-to-arm-base distance for this pose (m); at most max_reach_m."""
         return self.standoff - cfg.arm_x_m
 
 

@@ -23,9 +23,23 @@ from math import hypot
 
 
 class ExplorerLogic:
+    """ROS-independent decision logic of the legacy Python frontier explorer.
+
+    Driven by the scheduler through resume()/pause(); reports the end of the search
+    (RQ4.4.1) or starts a new search pass when repeat_search is set.
+    """
     def __init__(self, explorer, empty_maps_required=2, max_failures=8,
                  blacklist_radius_m=0.5, revisit_radius_m=0.3, coverage=None,
                  repeat_search=False):
+        """@param explorer             FrontierExplorer used to choose goals.
+        @param empty_maps_required  Map updates in a row without a frontier before the search ends.
+        @param max_failures         Unreachable goals in a row before the search ends.
+        @param blacklist_radius_m   Radius ignored around an unreachable goal.
+        @param revisit_radius_m     A frontier this close to the last reached one is blacklisted.
+        @param coverage             Optional CameraCoverage (search what the camera has not seen).
+        @param repeat_search        Start a new pass instead of reporting the end of the search.
+        @throws ValueError for invalid counts or radii.
+        """
         if empty_maps_required < 1 or max_failures < 1:
             raise ValueError('empty_maps_required and max_failures must be at least 1')
         if blacklist_radius_m <= 0 or revisit_radius_m < 0:
@@ -49,6 +63,7 @@ class ExplorerLogic:
         self.goals_sent = 0
 
     def resume(self):
+        """Start or continue exploring unless the search is already finished. Returns whether it runs."""
         if not self.done:
             self.running = True
         return self.running
@@ -126,6 +141,7 @@ class ExplorerLogic:
         return None
 
     def snapshot(self):
+        """JSON-serialisable state for the explorer's ~/status topic."""
         return {
             'running': self.running,
             'search_exhausted': self.done,

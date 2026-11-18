@@ -19,6 +19,11 @@ from std_srvs.srv import Trigger
 
 
 def main():
+    """Call /task_scheduler/start on a running mock mission and wait for the result.
+
+    Returns 0 (PASS) if the scheduler reaches COMPLETED with the expected outcome
+    (default all_delivered) and, unless --no-explore-lite, explore_lite reported its status.
+    """
     parser = argparse.ArgumentParser()
     parser.add_argument('--timeout', type=float, default=900.0)
     parser.add_argument('--expect', default='all_delivered')

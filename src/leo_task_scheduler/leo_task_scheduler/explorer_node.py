@@ -43,7 +43,13 @@ NO_BOUNDS = [float('nan')] * 4
 
 
 class ExplorerNode(Node):
+    """ROS 2 node 'frontier_explorer' (legacy explorer, launched with explorer:=legacy).
+
+    Sends frontier goals to Nav2 while the scheduler requests exploration and reports the end
+    of the search to /task_scheduler/finish_input (RQ4.1.1, RQ4.4.1).
+    """
     def __init__(self):
+        """Declare parameters, build the coverage and frontier logic and create the ROS interfaces."""
         super().__init__('frontier_explorer')
         p = self.declare_parameter
         self.frame = p('global_frame', 'map').value
@@ -108,6 +114,7 @@ class ExplorerNode(Node):
     # ----- inputs ----------------------------------------------------------------------
 
     def on_map(self, msg):
+        """Store a new SLAM map (map frame, planar origin only) and count the update."""
         if msg.header.frame_id != self.frame:
             self.warn_once('Ignoring map in frame %s' % msg.header.frame_id)
             return
@@ -125,6 +132,7 @@ class ExplorerNode(Node):
         self.map_received = time.monotonic()
 
     def on_resume(self, msg):
+        """Handle /explore/resume: True resumes, False pauses and cancels the active goal."""
         if msg.data:
             if self.logic.resume():
                 self.get_logger().info('Exploring')
@@ -137,23 +145,27 @@ class ExplorerNode(Node):
     # ----- helpers ---------------------------------------------------------------------
 
     def warn_once(self, text):
+        """Log a warning unless it repeats the previous one."""
         if text != self.last_warning:
             self.last_warning = text
             self.get_logger().warning(text)
 
     def robot_pose(self):
+        """Robot pose (x, y, yaw) in the map frame from TF."""
         t = self.tf_buffer.lookup_transform(self.frame, self.base_frame, Time())
         q = t.transform.rotation
         return (t.transform.translation.x, t.transform.translation.y,
                 2.0 * math.atan2(q.z, q.w))
 
     def cancel_goal(self):
+        """Cancel the active Nav2 goal, if any."""
         if self.goal_handle is not None:
             self.goal_handle.cancel_goal_async()
         self.goal_handle = None
         self.goal_sent_at = None
 
     def send_goal(self, goal):
+        """Send a FrontierGoal to Nav2 as NavigateToPose."""
         self.token += 1
         token = self.token
         msg = NavigateToPose.Goal()
@@ -170,6 +182,7 @@ class ExplorerNode(Node):
         self.get_logger().info('Frontier goal (%.2f, %.2f)' % (goal.x, goal.y))
 
     def on_goal_response(self, future, token):
+        """Handle goal acceptance; cancels goals that are no longer current."""
         try:
             handle = future.result()
         except Exception as exc:  # noqa: BLE001 - report and treat as unreachable
@@ -187,6 +200,7 @@ class ExplorerNode(Node):
             lambda done: self.on_result(done, token))
 
     def on_result(self, future, token):
+        """Handle the Nav2 result of a frontier goal."""
         try:
             ok = future.result().status == GoalStatus.STATUS_SUCCEEDED
         except Exception:  # noqa: BLE001
@@ -194,6 +208,7 @@ class ExplorerNode(Node):
         self.finish_goal(token, ok, '' if ok else 'frontier not reached')
 
     def finish_goal(self, token, success, reason, force=False):
+        """Finish the current goal (ignored for outdated tokens unless forced) and update the logic."""
         if token != self.token and not force:
             return
         self.goal_handle = None
@@ -214,10 +229,12 @@ class ExplorerNode(Node):
             self.report_search_done()
 
     def report_search_done(self):
+        """Mark the end of the search for reporting to the scheduler."""
         self.get_logger().info('Search exhausted: %s' % self.logic.done_reason)
         self.report_pending = True
 
     def send_report(self):
+        """Call the scheduler's finish_input service (retried on the next tick if it fails)."""
         if self.report_in_flight or not self.done_client.service_is_ready():
             return
         self.report_in_flight = True
@@ -239,6 +256,7 @@ class ExplorerNode(Node):
     # ----- main loop -------------------------------------------------------------------
 
     def tick(self):
+        """Timer callback: report, record coverage, handle goal timeouts, explore and publish status."""
         if self.report_pending:
             self.send_report()
         self.observe()
@@ -308,10 +326,12 @@ class ExplorerNode(Node):
         self.marker_pub.publish(arr)
 
     def map_fresh(self):
+        """True if a map was received within map_max_age_sec."""
         return self.grid is not None and self.map_received is not None and \
             time.monotonic() - self.map_received <= self.map_max_age
 
     def explore_step(self):
+        """Choose and send the next frontier goal when map, Nav2 and TF are available."""
         if not self.map_fresh():
             self.warn_once('Waiting for a fresh /map')
             return
@@ -335,6 +355,7 @@ class ExplorerNode(Node):
 def main(args=None):
     # Keep the ROS context alive on Ctrl-C so that the cleanup below can still cancel
     # the active Nav2/arm goal (rclpy's own SIGINT handler would shut it down first).
+    """Entry point: spin the explorer node; on Ctrl-C pause and cancel the active goal."""
     rclpy.init(args=args, signal_handler_options=SignalHandlerOptions.NO)
     node = None
     try:

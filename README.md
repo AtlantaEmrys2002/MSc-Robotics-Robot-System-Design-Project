@@ -57,6 +57,7 @@ PYTHONPATH=src/leo_task_scheduler python3 -m unittest tests.test_mock_mission -v
 - [模拟任务（无机器人跑通整个流程）](docs/mock-mission.md)
 - [参数说明与需求对照](config/README.md)
 - [调试地图](maps/README.md)
+- [代码文档（Doxygen，RQ8.2）](https://shine574269.github.io/leo-rover-navigation/)：根据代码中的 docstring 生成，推送到 main 后由 GitHub Actions 的 doxygen.yml 工作流自动更新。本地生成：`sudo apt install doxygen graphviz && doxygen Doxyfile` ，然后打开 `docs/doxygen/html/index.html`
 
 ## 课程依据
 

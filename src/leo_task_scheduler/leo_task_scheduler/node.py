@@ -29,7 +29,22 @@ INSTANT = ('explore', 'pause_explore', 'shutdown')
 
 
 class SchedulerNode(Node):
+    """ROS 2 node 'task_scheduler' that runs the mission state machine (core.Scheduler).
+
+    Provides the services ~/start, ~/stop, ~/finish_input, ~/submit_target and
+    ~/register_bin; publishes the mission state as JSON on ~/status; sends goals to the
+    Nav2 NavigateToPose action and the ManipulateObject arm action; pauses and resumes
+    exploration on /explore/resume; publishes /system/shutdown when the mission is done
+    (RQ5.2). All callbacks run on the default single-threaded executor.
+    """
     def __init__(self):
+        """Declare all parameters, create the core scheduler, ROS interfaces and the 10 Hz timer.
+
+        Key parameters: mission_time_limit_sec (C2, default 1200 s), max_pick_retries (RQ2.4.1),
+        when_search_exhausted (RQ4.4.1), manipulator_input_frame (RQ2.1.2, default base_link),
+        shutdown_on_complete (RQ5.2).
+        @throws ValueError for an invalid frame, home pose, bin pose or non-positive timeout.
+        """
         super().__init__('task_scheduler')
         self.frame = self.declare_parameter('global_frame', 'map').value
         # Colours are not known before the mission: leave unset to accept any colour name
@@ -116,6 +131,11 @@ class SchedulerNode(Node):
     # ----- input validation ------------------------------------------------------------
 
     def check_stamp(self, message):
+        """Check that a PoseStamped is in the global frame and recent.
+
+        @throws ValueError if the frame is wrong or the stamp is missing, older than
+        target_max_age_sec or more than 1 s in the future.
+        """
         stamp = message.header.stamp
         seconds = stamp.sec + stamp.nanosec * 1e-9
         now = self.get_clock().now().nanoseconds * 1e-9
@@ -125,6 +145,11 @@ class SchedulerNode(Node):
             raise ValueError('Pose timestamp missing, stale, or in the future')
 
     def read_pose(self, message):
+        """Convert a planar PoseStamped (map frame) into a core Pose.
+
+        @throws ValueError for stale/foreign-frame stamps, non-finite values, a non-normalised
+        quaternion or a non-planar pose (z, roll or pitch not zero).
+        """
         self.check_stamp(message)
         p, q = message.pose.position, message.pose.orientation
         if not all(math.isfinite(v) for v in (p.x, p.y, p.z, q.x, q.y, q.z, q.w)):
@@ -139,6 +164,7 @@ class SchedulerNode(Node):
     # ----- services --------------------------------------------------------------------
 
     def submit(self, request, response):
+        """Service ~/submit_target: queue a block reported by the perception bridge."""
         try:
             t = request.target
             target = Target(t.object_id, t.color,
@@ -151,6 +177,7 @@ class SchedulerNode(Node):
         return response
 
     def register_bin(self, request, response):
+        """Service ~/register_bin: store or refresh a bin position (RQ4.3.1)."""
         try:
             item = Bin(request.color, self.read_pose(request.bin_pose),
                        self.read_pose(request.approach_pose))
@@ -161,6 +188,11 @@ class SchedulerNode(Node):
         return response
 
     def trigger(self, method, response):
+        """Run a core method for a Trigger service and fill the response.
+
+        On success the response message is the new mission state; a ValueError becomes a
+        failed response with the error text.
+        """
         try:
             method()
             response.success, response.message = True, self.core.state
@@ -169,12 +201,14 @@ class SchedulerNode(Node):
         return response
 
     def start(self, request, response):
+        """Service ~/start: begin the mission and start the 20-minute clock (C2)."""
         response = self.trigger(self.core.start, response)
         if response.success:
             self.started_at = time.monotonic()
         return response
 
     def elapsed(self):
+        """Seconds since ~/start (monotonic clock), or None before the start."""
         return None if self.started_at is None else time.monotonic() - self.started_at
 
     def finish_input(self, request, response):
@@ -182,6 +216,7 @@ class SchedulerNode(Node):
         return self.trigger(self.core.close_input, response)
 
     def stop(self, request, response):
+        """Service ~/stop: latch STOPPED, cancel the active goal and pause exploration."""
         self.core.stop()
         self.cancel()
         self.pause_exploration_after_halt()
@@ -192,11 +227,13 @@ class SchedulerNode(Node):
     # ----- helpers ---------------------------------------------------------------------
 
     def cancel(self):
+        """Request cancellation of the active Nav2 or arm goal (at most once per goal)."""
         if self.goal_handle is not None and not self.cancel_requested:
             self.cancel_requested = True
             self.goal_handle.cancel_goal_async().add_done_callback(self.cancel_response)
 
     def cancel_response(self, future):
+        """Log an error if the action server refused or failed the cancellation."""
         try:
             if not future.result().goals_canceling:
                 self.get_logger().error('Action did not accept cancellation; check robot')
@@ -204,6 +241,7 @@ class SchedulerNode(Node):
             self.get_logger().error('Cancellation failed: ' + str(exc))
 
     def pause_exploration_after_halt(self):
+        """Publish one pause request to the explorer after the mission halts."""
         if not self.explore_paused_on_halt:
             self.explore_paused_on_halt = True
             self.explore_pub.publish(Bool(data=False))
@@ -234,6 +272,10 @@ class SchedulerNode(Node):
                          approach_pose=t.approach_pose)
 
     def pose_message(self, pose):
+        """Build a PoseStamped in the global frame from a core Pose.
+
+        @param pose  Pose, or None for an empty message (frame_id "" means "not known").
+        """
         result = PoseStamped()
         if pose is None:
             return result  # empty: frame_id "" marks "not known"
@@ -266,6 +308,11 @@ class SchedulerNode(Node):
     # ----- main loop -------------------------------------------------------------------
 
     def tick(self):
+        """Timer callback (10 Hz): advance the mission and publish ~/status.
+
+        Any unexpected exception latches the mission in ERROR. Every state change is logged
+        as 'State: A -> B' (RQ5.4, RQ8.1).
+        """
         try:
             self.dispatch()
         except Exception as exc:
@@ -284,6 +331,13 @@ class SchedulerNode(Node):
         self.status.publish(String(data=json.dumps(status)))
 
     def dispatch(self):
+        """Execute the scheduler's next command.
+
+        Applies the mission time limit, the bin-wait timeout and the explorer pause settle
+        time; drops blocks whose detection went stale; and sends Nav2 or ManipulateObject goals
+        with server and action deadlines. Block and bin positions are converted to the
+        manipulator input frame before they are sent to the arm (RQ2.1.2).
+        """
         elapsed = self.elapsed()
         if self.time_limit > 0 and elapsed is not None and elapsed >= self.time_limit \
                 and self.core.time_up():
@@ -370,6 +424,7 @@ class SchedulerNode(Node):
             lambda future: self.goal_response(future, cmd))
 
     def goal_response(self, future, command):
+        """Handle goal acceptance; cancels a goal that was accepted after a stop or timeout."""
         self.sending = False
         try:
             handle = future.result()
@@ -390,6 +445,11 @@ class SchedulerNode(Node):
             self.clear(command)
 
     def action_result(self, future, command):
+        """Pass a Nav2 or arm action result to the core scheduler.
+
+        For pick/place the payload state is taken from holding_object only when
+        holding_known is true; otherwise it is reported as unknown.
+        """
         try:
             wrapped = future.result()
             success = wrapped.status == GoalStatus.STATUS_SUCCEEDED
@@ -407,6 +467,7 @@ class SchedulerNode(Node):
         self.clear(command)
 
     def clear(self, command):
+        """Forget the active command and goal handle if they belong to `command`."""
         if self.command is not None and self.command.token == command.token:
             self.command, self.goal_handle = None, None
 
@@ -414,6 +475,10 @@ class SchedulerNode(Node):
 def main(args=None):
     # Keep the ROS context alive on Ctrl-C so that the cleanup below can still cancel
     # the active Nav2/arm goal (rclpy's own SIGINT handler would shut it down first).
+    """Entry point: spin the scheduler node.
+
+    On Ctrl-C the mission is stopped and active goals are cancelled before shutdown.
+    """
     rclpy.init(args=args, signal_handler_options=SignalHandlerOptions.NO)
     node = None
     try:

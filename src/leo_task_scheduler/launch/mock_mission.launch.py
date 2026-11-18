@@ -20,6 +20,7 @@ from launch_ros.actions import Node
 
 
 def generate_launch_description():
+    """Launch the mission nodes together with the mock world for a robot-free end-to-end test."""
     share = get_package_share_directory('leo_task_scheduler')
     params = os.path.join(share, 'config', 'mock_mission.yaml')
     lite = LaunchConfigurationEquals('explorer', 'explore_lite')

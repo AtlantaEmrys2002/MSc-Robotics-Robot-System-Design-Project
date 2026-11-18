@@ -46,7 +46,12 @@ from .mock_world_model import World
 
 
 class MockWorld(Node):
+    """ROS 2 node 'mock_world': fake SLAM, TF, Nav2, arm and perception for end-to-end tests.
+
+    MOCK ONLY: never run it in the same ROS domain as the real robot.
+    """
     def __init__(self):
+        """Build the fake arena and create the publishers, action servers and timers."""
         super().__init__('mock_world')
         p = self.declare_parameter
         self.world = World(layout=p('layout', 'square').value,   # square | l_shape | irregular
@@ -90,10 +95,12 @@ class MockWorld(Node):
     # ----- fake SLAM / TF --------------------------------------------------------------
 
     def stamp(self):
+        """Current ROS time as a message stamp."""
         return self.get_clock().now().to_msg()
 
     def publish_map(self):
         # Only what the lidar has seen so far; the map grows like slam_toolbox's.
+        """Publish the part of the map the fake lidar has seen (like slam_toolbox)."""
         with self.lock:
             ox, oy, width, height, data = self.world.slam_map()
             w = self.world
@@ -108,6 +115,7 @@ class MockWorld(Node):
         self.map_pub.publish(msg)
 
     def publish_tf(self):
+        """Publish the fake map -> base_footprint transform."""
         with self.lock:
             x, y, yaw = self.world.robot
         t = TransformStamped()
@@ -155,12 +163,15 @@ class MockWorld(Node):
     # ----- fake Nav2 -------------------------------------------------------------------
 
     def accept_nav(self, request):
+        """Accept every navigation goal."""
         return GoalResponse.ACCEPT
 
     def accept_cancel(self, handle):
+        """Accept every cancellation request."""
         return CancelResponse.ACCEPT
 
     def nav_accepted(self, handle):
+        """Make the newest navigation goal the current one (preempting older goals) and run it."""
         with self.lock:
             self.current_nav = handle  # the newest goal preempts older ones, like Nav2
         handle.execute()
@@ -262,6 +273,7 @@ class MockWorld(Node):
     # ----- RViz markers ----------------------------------------------------------------
 
     def marker(self, mid, mtype, frame='map'):
+        """Create an RViz marker with the given ID and type."""
         m = Marker()
         m.header.frame_id = frame
         m.header.stamp = self.stamp()
@@ -270,6 +282,7 @@ class MockWorld(Node):
         return m
 
     def publish_markers(self):
+        """Publish blocks, bins, the robot outline and the camera field of view for RViz."""
         with self.lock:
             things = [(t.kind, t.shape, t.hsv, t.x, t.y, t.held, t.delivered)
                       for t in self.world.things]
@@ -324,6 +337,7 @@ class MockWorld(Node):
     # ----- fake arm --------------------------------------------------------------------
 
     def arm_execute(self, handle):
+        """Fake ManipulateObject server: pick or place in the fake world and report the payload state."""
         result = ManipulateObject.Result()
         for _ in range(10):
             if handle.is_cancel_requested:
@@ -351,10 +365,12 @@ class MockWorld(Node):
         return result
 
     def on_shutdown(self, _msg):
+        """Log the shutdown request instead of switching anything off."""
         self.get_logger().warning('MOCK: the real robot would shut down now (RQ4.4.2)')
 
 
 def main(args=None):
+    """Entry point: spin the mock world on a multi-threaded executor."""
     rclpy.init(args=args)
     node = MockWorld()
     executor = MultiThreadedExecutor(num_threads=8)

@@ -23,8 +23,21 @@ from math import atan2, cos, pi, sin
 
 
 class HueClassifier:
+    """Online grouping of HSV measurements into colour classes (labels such as 'hue_015').
+
+    Chromatic measurements join the nearest class within hue_tolerance (circular hue);
+    low-saturation ones are labelled 'black', 'grey' or 'white' by brightness.
+    """
     def __init__(self, hue_max=180.0, sv_max=255.0, hue_tolerance=10.0,
                  min_saturation=60.0, dark_value=50.0, bright_value=200.0):
+        """@param hue_max         Hue range (180 for OpenCV).
+        @param sv_max          Saturation/value range (255 for OpenCV).
+        @param hue_tolerance   Largest hue difference within one class.
+        @param min_saturation  Below this saturation the hue is ignored (achromatic colour).
+        @param dark_value      Below this value the colour is 'black'.
+        @param bright_value    At or above this value an achromatic colour is 'white'.
+        @throws ValueError for invalid ranges or tolerance.
+        """
         if hue_max <= 0 or sv_max <= 0 or not 0 < hue_tolerance < hue_max / 2:
             raise ValueError('Invalid colour classifier parameters')
         self.hue_max = hue_max
@@ -71,6 +84,7 @@ class HueClassifier:
         return cls[0]
 
     def summary(self):
+        """Return {class label: mean hue} for all classes seen so far."""
         return {c[0]: round(self._mean(c), 1) for c in self.classes}
 
 
@@ -84,6 +98,7 @@ class ColourFeature:
     """
 
     def __init__(self, hue_max=180.0, sv_max=255.0, min_saturation=60.0):
+        """Create an empty colour average for the given HSV ranges."""
         self.hue_max, self.sv_max, self.min_s = hue_max, sv_max, min_saturation
         self.c = self.s_ = 0.0     # sum of cos / sin of hue (chromatic samples)
         self.n_chroma = 0
@@ -91,6 +106,7 @@ class ColourFeature:
         self.n = 0
 
     def add(self, h, s, v):
+        """Add one HSV measurement to the running average."""
         self.n += 1
         self.v_sum += v / self.sv_max
         if s >= self.min_s:
@@ -101,14 +117,17 @@ class ColourFeature:
 
     @property
     def chromatic(self):
+        """True if more than half of the samples were saturated enough to have a hue."""
         return self.n > 0 and self.n_chroma * 2 > self.n
 
     @property
     def hue(self):
+        """Circular mean hue of the chromatic samples."""
         return (atan2(self.s_, self.c) % (2 * pi)) * self.hue_max / (2 * pi)
 
     @property
     def value(self):
+        """Mean brightness (0-1) of all samples."""
         return self.v_sum / self.n if self.n else 0.0
 
     def distance(self, other):
@@ -125,6 +144,7 @@ class ColourFeature:
         return 1.0
 
     def merged(self, other):
+        """Return a new ColourFeature combining the samples of this one and `other`."""
         out = ColourFeature(self.hue_max, self.sv_max, self.min_s)
         for f in (self, other):
             out.c += f.c

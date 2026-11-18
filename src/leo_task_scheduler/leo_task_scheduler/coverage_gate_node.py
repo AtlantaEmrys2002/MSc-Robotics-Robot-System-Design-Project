@@ -41,7 +41,15 @@ NO_BOUNDS = [float('nan')] * 4
 
 
 class CoverageGateNode(Node):
+    """ROS 2 node 'explore_coverage': camera-coverage gate between the scheduler and explore_lite.
+
+    Publishes the coverage map on /explore/coverage_map (given to explore_lite), relays
+    /explore/resume to /explore_lite/resume only when it changes, and calls
+    /task_scheduler/finish_input when explore_lite reports that exploration is complete
+    (RQ4.1.1, RQ4.4.1). Status and RViz markers are published on ~/status and ~/markers.
+    """
     def __init__(self):
+        """Declare parameters (camera range/FOV, bounds, repeat_search) and create the ROS interfaces."""
         super().__init__('explore_coverage')
         p = self.declare_parameter
         self.frame = p('global_frame', 'map').value
@@ -98,6 +106,7 @@ class CoverageGateNode(Node):
     # ----- inputs ----------------------------------------------------------------------
 
     def on_map(self, msg):
+        """Store a new SLAM map (map frame, planar origin only)."""
         if msg.header.frame_id != self.frame:
             self.warn_once('Ignoring map in frame %s' % msg.header.frame_id)
             return
@@ -115,15 +124,18 @@ class CoverageGateNode(Node):
         self.map_received = time.monotonic()
 
     def on_request(self, msg):
+        """Handle a pause/resume request from the scheduler."""
         self.run(self.gate.request(msg.data, time.monotonic()))
         self.get_logger().info('Exploration %s' % ('requested' if msg.data else 'paused'))
 
     def on_status(self, msg):
+        """Handle an explore_lite status message."""
         self.run(self.gate.status(msg.status, time.monotonic()))
 
     # ----- actions ---------------------------------------------------------------------
 
     def run(self, actions):
+        """Execute the actions returned by CoverageGate."""
         for action in actions:
             kind = action[0]
             if kind == 'forward':
@@ -141,21 +153,25 @@ class CoverageGateNode(Node):
                 self.report_pending = True
 
     def warn_once(self, text):
+        """Log a warning unless it repeats the previous one."""
         if text != self.last_warning:
             self.last_warning = text
             self.get_logger().warning(text)
 
     def robot_pose(self):
+        """Robot pose (x, y, yaw) in the map frame from TF."""
         t = self.tf_buffer.lookup_transform(self.frame, self.base_frame, Time())
         q = t.transform.rotation
         return (t.transform.translation.x, t.transform.translation.y,
                 2.0 * math.atan2(q.z, q.w))
 
     def map_fresh(self):
+        """True if a map was received within map_max_age_sec."""
         return self.grid is not None and \
             time.monotonic() - self.map_received <= self.map_max_age
 
     def observe(self):
+        """Record camera coverage from the current robot pose (skipped without a fresh map or TF)."""
         if not self.map_fresh():
             return
         try:
@@ -164,6 +180,7 @@ class CoverageGateNode(Node):
             pass
 
     def publish_map(self):
+        """Publish the coverage map for explore_lite once exploration has been requested."""
         if not self.gate.released or self.grid is None:
             return
         out = OccupancyGrid()
@@ -174,6 +191,7 @@ class CoverageGateNode(Node):
         self.map_pub.publish(out)
 
     def send_report(self):
+        """Call the scheduler's finish_input service (retried on the next tick if it fails)."""
         if self.report_in_flight or not self.done_client.service_is_ready():
             return
         self.report_in_flight = True
@@ -193,6 +211,7 @@ class CoverageGateNode(Node):
     # ----- main loop -------------------------------------------------------------------
 
     def tick(self):
+        """Timer callback: update coverage, publish the map, resume after a delay, report and publish status."""
         self.observe()
         self.publish_map()
         if self.resume_at is not None and time.monotonic() >= self.resume_at:
@@ -211,6 +230,7 @@ class CoverageGateNode(Node):
         self.status_pub.publish(String(data=json.dumps(snap)))
 
     def publish_markers(self):
+        """Publish the covered cells as green cubes for RViz."""
         cov = self.gate.coverage
         marker = Marker()
         marker.header.frame_id = self.frame
@@ -232,6 +252,7 @@ class CoverageGateNode(Node):
 
 
 def main(args=None):
+    """Entry point: spin the coverage gate node."""
     rclpy.init(args=args, signal_handler_options=SignalHandlerOptions.NO)
     node = None
     try:

@@ -31,8 +31,22 @@ COMPLETE = 'exploration_complete'
 
 
 class CoverageGate:
+    """ROS-independent logic of the explore_coverage node in front of explore_lite.
+
+    Event methods (request, status) return a list of actions for the node:
+    ('forward', bool) publish pause/resume to explore_lite; ('resume_later',) resume after a
+    short delay; ('new_pass',) a new search pass started; ('search_done',) call the
+    scheduler's finish_input service once (RQ4.4.1).
+    """
     def __init__(self, coverage=None, bounds=None, repeat_search=False, min_pass_sec=15.0,
                  max_quick_completions=3):
+        """@param coverage               CameraCoverage, or None to forward the plain SLAM map.
+        @param bounds                 Optional arena box [x_min, x_max, y_min, y_max] (map frame).
+        @param repeat_search          Start a new search pass instead of reporting the end.
+        @param min_pass_sec           A completion sooner than this after a (re)start is retried.
+        @param max_quick_completions  Quick completions in a row accepted as a real end of search.
+        @throws ValueError for malformed bounds.
+        """
         if bounds is not None and (len(bounds) != 4 or bounds[0] >= bounds[1]
                                    or bounds[2] >= bounds[3]):
             raise ValueError('bounds must be [x_min, x_max, y_min, y_max]')
@@ -53,6 +67,7 @@ class CoverageGate:
     # ----- map -------------------------------------------------------------------------
 
     def observe(self, grid: Grid, x, y, yaw):
+        """Mark what the camera sees from the robot pose (x, y, yaw) on `grid`."""
         if self.coverage is not None:
             self.coverage.observe(grid, x, y, yaw)
 
@@ -71,6 +86,7 @@ class CoverageGate:
         return tuple(data)
 
     def covered_fraction(self, grid: Grid):
+        """Fraction of free cells seen by the camera (0 without coverage)."""
         return 0.0 if self.coverage is None else self.coverage.covered_fraction(grid)
 
     # ----- events (each returns a list of actions for the node) -------------------------
@@ -134,6 +150,7 @@ class CoverageGate:
         return [('new_pass',), ('resume_later',)]
 
     def snapshot(self):
+        """JSON-serialisable state for the node's ~/status topic."""
         return {
             'requested': self.want,
             'map_released': self.released,

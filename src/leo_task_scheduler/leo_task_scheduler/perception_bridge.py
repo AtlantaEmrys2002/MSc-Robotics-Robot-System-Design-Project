@@ -4,7 +4,7 @@
                                 {color: {h,s,v}, position: {x,y,z}, type}, positions
                                 relative to the robot centre)
   sub  /map                     nav_msgs/OccupancyGrid               (for parking poses)
-  tf   <detection frame> -> map, map -> base_footprint
+  tf   `<detection frame>` -> map, map -> base_footprint
   srv  /task_scheduler/submit_target, /task_scheduler/register_bin  (clients)
 
 For every detection: decide block or bin from `type` (bin_types), group its HSV colour
@@ -35,7 +35,18 @@ from .tracking import DetectionTracker
 
 
 class PerceptionBridge(Node):
+    """ROS 2 node 'perception_bridge': camera detections -> stable map-frame targets -> scheduler.
+
+    Subscribes to /perception/detections and /map, transforms each detection to the map
+    frame at its capture time, tracks it (tracking.py), plans a parking pose (approach.py,
+    RQ1.2.1 / RQ1.3.1) and reports blocks and bins through the scheduler's
+    submit_target and register_bin services.
+    """
     def __init__(self):
+        """Declare parameters (colour grouping, tracking, robot/arm geometry), create TF, clients, subscriptions and timers.
+
+        Logs an error at start-up if the configured geometry cannot meet the 250 mm limit.
+        """
         super().__init__('perception_bridge')
         p = self.declare_parameter
         self.frame = p('global_frame', 'map').value
@@ -110,11 +121,13 @@ class PerceptionBridge(Node):
     # ----- inputs ----------------------------------------------------------------------
 
     def warn_once(self, key, text):
+        """Log a warning only the first time `key` is seen."""
         if key not in self.warned:
             self.warned.add(key)
             self.get_logger().warning(text)
 
     def on_map(self, msg):
+        """Store the latest occupancy grid (map frame only) for parking-pose planning."""
         if msg.header.frame_id != self.frame:
             return
         q = msg.info.origin.orientation
@@ -126,6 +139,7 @@ class PerceptionBridge(Node):
             self.warn_once('map', 'Ignoring invalid map: %s' % exc)
 
     def robot_xy(self):
+        """Current robot position (x, y) in the map frame from TF, or None if unavailable."""
         try:
             t = self.tf_buffer.lookup_transform(self.frame, self.base_frame, Time())
             return t.transform.translation.x, t.transform.translation.y
@@ -133,6 +147,7 @@ class PerceptionBridge(Node):
             return None
 
     def log_stats(self):
+        """Periodically log frame counts, TF failures and bin tracks, then reset the counters."""
         bins = {c: t.hits for c, t in self.tracker.bins.items()}
         self.get_logger().info('Last period: %d detection frames, %d without TF; bin tracks '
                                '(colour: hits) %s; accepted bins %s'
@@ -141,6 +156,7 @@ class PerceptionBridge(Node):
         self.stats = {'frames': 0, 'tf_failures': 0}
 
     def on_detections(self, msg):
+        """Queue a non-empty DetectionArray and process all frames whose TF is available."""
         if not msg.detections:
             return
         self.stats['frames'] += 1
@@ -200,6 +216,7 @@ class PerceptionBridge(Node):
     # ----- reporting -------------------------------------------------------------------
 
     def pose(self, x, y, yaw, stamp_s):
+        """Build a PoseStamped in the map frame with the given yaw and timestamp (s)."""
         msg = PoseStamped()
         msg.header.frame_id = self.frame
         msg.header.stamp = Time(nanoseconds=int(stamp_s * 1e9)).to_msg()
@@ -209,6 +226,12 @@ class PerceptionBridge(Node):
         return msg
 
     def report(self):
+        """Timer callback: send due blocks and bins to the scheduler.
+
+        Objects without a valid parking pose are not reported (warning logged). A block is
+        submitted with its track ID as the colour key, so its matched bin is registered under
+        the same key.
+        """
         if self.waiting:
             self.process_waiting()
         if self.grid is None:
@@ -247,6 +270,7 @@ class PerceptionBridge(Node):
             future.add_done_callback(lambda f, tr=track, n=now: self.on_reply(f, tr, n))
 
     def on_reply(self, future, track, now):
+        """Handle the scheduler's reply; mark the track as accepted or log the rejection reason."""
         try:
             reply = future.result()
         except Exception as exc:  # noqa: BLE001 - retried on the next report period
@@ -262,6 +286,7 @@ class PerceptionBridge(Node):
 
 
 def main(args=None):
+    """Entry point: spin the perception bridge node."""
     rclpy.init(args=args, signal_handler_options=SignalHandlerOptions.NO)
     node = None
     try:
