@@ -1,0 +1,46 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- Macro Massa & Inersia Standar -->
+  <xacro:macro name="arm_inertial" params="mass:=0.1">
+    <inertial>
+      <mass value="${mass}"/>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <inertia ixx="0.0001" ixy="0.0" ixz="0.0" iyy="0.0001" iyz="0.0" izz="0.0001"/>
+    </inertial>
+  </xacro:macro>
+
+  <!-- Inject Data Inersia ke Setiap Link myCobot untuk Gazebo Physics -->
+  <gazebo reference="g_base">
+    <xacro:arm_inertial mass="0.2"/>
+  </gazebo>
+  
+  <gazebo reference="joint1">
+    <xacro:arm_inertial mass="0.1"/>
+  </gazebo>
+
+  <gazebo reference="joint2">
+    <xacro:arm_inertial mass="0.1"/>
+  </gazebo>
+
+  <gazebo reference="joint3">
+    <xacro:arm_inertial mass="0.1"/>
+  </gazebo>
+
+  <gazebo reference="joint4">
+    <xacro:arm_inertial mass="0.08"/>
+  </gazebo>
+
+  <gazebo reference="joint5">
+    <xacro:arm_inertial mass="0.08"/>
+  </gazebo>
+
+  <gazebo reference="joint6">
+    <xacro:arm_inertial mass="0.05"/>
+  </gazebo>
+
+  <gazebo reference="joint6_flange">
+    <xacro:arm_inertial mass="0.02"/>
+  </gazebo>
+
+</robot>

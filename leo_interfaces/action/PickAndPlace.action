@@ -1,0 +1,11 @@
+# Goal
+string object_id
+geometry_msgs/PoseStamped pick_pose
+geometry_msgs/PoseStamped place_pose
+---
+# Result
+bool success
+string message
+---
+# Feedback
+string current_state

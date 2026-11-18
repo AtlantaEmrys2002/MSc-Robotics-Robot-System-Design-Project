@@ -1,0 +1,72 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="leo_mycobot">
+
+  <!-- 1. Include Model Leo Rover -->
+  <xacro:include filename="$(find leo_description)/urdf/leo.urdf.xacro" />
+
+  <!-- 2. Include Model myCobot 280 Pi -->
+  <xacro:include filename="$(find mycobot_description)/urdf/mycobot_280_pi/mycobot_280_pi.urdf" />
+
+  <!-- 3. Include Gazebo Inersia & Fisika myCobot -->
+  <xacro:include filename="$(find main_bringup)/urdf/mycobot_gazebo.xacro" />
+
+  <!-- 4. Fixed Joint Penempel -->
+  <joint name="leo_to_mycobot_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="g_base"/>
+    <origin xyz="0.0 0.0 0.0" rpy="0 0 0"/>
+  </joint>
+
+  <!-- 5. Plugin Differential Drive (Penggerak Roda Leo Rover) -->
+  <gazebo>
+    <plugin
+      filename="gz-sim-diff-drive-system"
+      name="gz::sim::systems::DiffDrive">
+      <left_joint>wheel_FL_joint</left_joint>
+      <left_joint>wheel_RL_joint</left_joint>
+      <right_joint>wheel_FR_joint</right_joint>
+      <right_joint>wheel_RR_joint</right_joint>
+      <wheel_separation>0.358</wheel_separation>
+      <wheel_radius>0.0625</wheel_radius>
+      <topic>/cmd_vel</topic>
+      <odom_topic>/odom</odom_topic>
+      <tf_topic>/tf</tf_topic>
+      <frame_id>odom</frame_id>
+      <child_frame_id>base_link</child_frame_id>
+    </plugin>
+  </gazebo>
+
+  <!-- 6. Plugin Joint State Publisher (Agar RViz menerima sudut sendi & tidak merah) -->
+  <gazebo>
+    <plugin
+      filename="gz-sim-joint-state-publisher-system"
+      name="gz::sim::systems::JointStatePublisher">
+      <topic>/joint_states</topic>
+    </plugin>
+  </gazebo>
+
+  <!-- 7. Plugin Position Controller (Penggerak Sendi Lengan myCobot) -->
+  <gazebo>
+    <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
+      <joint_name>joint2_to_joint1</joint_name>
+      <topic>/arm/joint1/cmd_pos</topic>
+      <p_gain>50</p_gain><i_gain>0.1</i_gain><d_gain>1.0</d_gain>
+    </plugin>
+    <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
+      <joint_name>joint3_to_joint2</joint_name>
+      <topic>/arm/joint2/cmd_pos</topic>
+      <p_gain>50</p_gain><i_gain>0.1</i_gain><d_gain>1.0</d_gain>
+    </plugin>
+    <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
+      <joint_name>joint4_to_joint3</joint_name>
+      <topic>/arm/joint3/cmd_pos</topic>
+      <p_gain>50</p_gain><i_gain>0.1</i_gain><d_gain>1.0</d_gain>
+    </plugin>
+    <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
+      <joint_name>joint5_to_joint4</joint_name>
+      <topic>/arm/joint4/cmd_pos</topic>
+      <p_gain>50</p_gain><i_gain>0.1</i_gain><d_gain>1.0</d_gain>
+    </plugin>
+  </gazebo>
+
+</robot>

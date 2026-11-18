@@ -1,3 +1,6 @@
-# Files to ignore in GitHub commits
-
-*.DS_Store
+build/
+install/
+log/
+*.pyc
+__pycache__/
+.DS_Store
