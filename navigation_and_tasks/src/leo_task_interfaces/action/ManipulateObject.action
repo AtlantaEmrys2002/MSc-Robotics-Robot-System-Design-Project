@@ -1,0 +1,20 @@
+# operation is "pick" or "place". Implemented by the manipulation team.
+# RQ2.1.2: target.object_pose and bin_pose are sent in the robot frame F_R (base_link,
+# centre of the robot base, A11) at the moment the goal is sent; the manipulation side
+# converts them to the manipulator frame F_M. Approach poses stay in the map frame.
+string operation
+leo_task_interfaces/Target target
+# Base parking pose at the bin, not a 3D release pose for the arm.
+# Empty (frame_id "") for "pick" if the matching bin has not been registered yet.
+geometry_msgs/PoseStamped bin_approach_pose
+# Centre of the matching bin opening (from RegisterBin), in F_R (base_link) like
+# target.object_pose; empty like bin_approach_pose.
+geometry_msgs/PoseStamped bin_pose
+---
+bool success
+# Must be based on verified payload state; false means holding_object is unknown.
+bool holding_known
+bool holding_object
+string message
+---
+string stage
