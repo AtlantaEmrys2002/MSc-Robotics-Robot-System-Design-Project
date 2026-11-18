@@ -26,6 +26,15 @@ class ColourFeatureTests(unittest.TestCase):
         self.assertLess(white.distance(grey), 0.2)                 # both achromatic
         self.assertEqual(white.distance(feature((60, 200, 200))), 1.0)
 
+    def test_dark_but_saturated_sample_is_black_not_a_hue(self):
+        # OpenCV saturation is often high for dark pixels: the hue is noise there.
+        # HueClassifier calls v < 50 'black', so the colour average must agree, or a
+        # black block (s 60, v 30) and its black bin (s 50, v 40) never match.
+        block, bin_ = feature((171, 60, 30)), feature((171, 50, 40))
+        self.assertFalse(block.chromatic)
+        self.assertLess(block.distance(bin_), 0.1)
+        self.assertEqual(block.distance(feature((29, 122, 162))), 1.0)   # not the yellow bin
+
 
 class BinMatchingTests(unittest.TestCase):
     def see(self, tr, cl, kind, hsv, x, y, n=3):

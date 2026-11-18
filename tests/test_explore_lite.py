@@ -13,7 +13,7 @@ from leo_task_scheduler.coverage_gate import COMPLETE, IN_PROGRESS, STARTED, Cov
 from leo_task_scheduler.colour import HueClassifier
 from leo_task_scheduler.core import Bin, Pose, Scheduler, Target
 from leo_task_scheduler.frontier_exploration import Grid
-from leo_task_scheduler.mock_world_model import World
+from leo_task_scheduler.mock_world_model import World, random_colours
 from leo_task_scheduler.approach import plan_approach
 from leo_task_scheduler.tracking import DetectionTracker
 from test_mock_mission import MOCK_APPROACH, lidar_map
@@ -155,6 +155,40 @@ class ExploreLiteMissionTests(unittest.TestCase):
                 s, gate, lite, log = run_mission(world)
                 self.assertEqual((s.state, s.outcome), ('COMPLETED', 'all_delivered'),
                                  s.snapshot())
+
+    def test_unknown_random_colours_delivered_to_matching_bins(self):
+        # Block colours are not known in advance: random hues (and sometimes a white or
+        # black block), matte bins with slightly different HSV, bins in random order.
+        for seed in range(6):
+            with self.subTest(seed=seed):
+                world = World(colour_seed=seed)
+                s, gate, lite, log = run_mission(world)
+                self.assertEqual(s.outcome, 'all_delivered',
+                                 (world.colour_summary(), s.snapshot()))
+                self.assertTrue(all(t.delivered for t in world.things if t.kind == 'block'))
+
+    def test_random_colours_in_other_arena_shapes(self):
+        for layout, seed in (('l_shape', 11), ('irregular', 12)):
+            with self.subTest(layout=layout):
+                world = World(layout=layout, colour_seed=seed)
+                s, gate, lite, log = run_mission(world)
+                self.assertEqual(s.outcome, 'all_delivered',
+                                 (world.colour_summary(), s.snapshot()))
+
+    def test_random_colours_are_floats_for_the_ros_message(self):
+        # leo_task_interfaces/HSV has float fields; an int aborts mock_world (PR #12 CI).
+        for seed in range(50):
+            for _, block, bin_ in random_colours(random.Random(seed)):
+                self.assertTrue(all(isinstance(v, float) for v in block + bin_), (seed, block, bin_))
+
+    def test_red_across_the_hue_wrap_is_one_colour(self):
+        # Red is near 0 and near 180 in OpenCV hue: a block at 178 and its bin at 2.
+        colours = [('red', (178.0, 220.0, 200.0), (2.0, 160.0, 160.0)),
+                   ('green', (60.0, 200.0, 180.0), (58.0, 150.0, 140.0)),
+                   ('blue', (115.0, 210.0, 190.0), (117.0, 150.0, 150.0))]
+        world = World(colours=colours)
+        s, gate, lite, log = run_mission(world)
+        self.assertEqual(s.outcome, 'all_delivered', s.snapshot())
 
     def test_explore_lite_on_the_lidar_map_alone_misses_blocks(self):
         # Why the gate exists: with the plain SLAM map explore_lite stops once the lidar

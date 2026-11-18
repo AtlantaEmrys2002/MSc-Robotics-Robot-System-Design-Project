@@ -16,11 +16,53 @@ run end to end without a robot:
 
 It does not simulate the controller, collisions, sensor noise or SLAM drift.
 """
+import random
 from dataclasses import dataclass, field
 import heapq
 from math import atan2, ceil, cos, hypot, pi, radians, sin
 
 FREE, OCCUPIED, UNKNOWN = 0, 100, -1
+
+# Rough names for OpenCV hues (0-180), only for logs.
+HUE_NAMES = ((0, 'red'), (12, 'orange'), (27, 'yellow'), (50, 'green'), (85, 'cyan'),
+             (110, 'blue'), (140, 'purple'), (165, 'pink'), (180, 'red'))
+
+
+def hue_name(h):
+    """Rough colour name of an OpenCV hue (0-180), only for logs."""
+    return min(HUE_NAMES, key=lambda item: abs(item[0] - h % 180))[1]
+
+
+def random_colours(rng, n=3, min_separation=20.0):
+    """n block colours not known in advance: (name, block_hsv, bin_hsv).
+
+    Hues are at least `min_separation` (OpenCV units, i.e. 40 degrees) apart, so that
+    they are clearly different colours; sometimes one block is white or black instead.
+    The bin has about the same hue but is matte (lower saturation and brightness).
+    All HSV values are floats (the ROS HSV message rejects integers).
+    """
+    out = []
+    if rng.random() < 0.25:
+        tone = rng.choice(('white', 'black'))
+        h = round(rng.uniform(0, 180), 1)
+        if tone == 'white':
+            out.append(('white_1', (h, 20.0, 235.0), (h, 30.0, 215.0)))
+        else:
+            out.append(('black_1', (h, 60.0, 30.0), (h, 50.0, 40.0)))
+    hues = []
+    while len(out) + len(hues) < n:
+        h = rng.uniform(0, 180)
+        if all(min(abs(h - g), 180 - abs(h - g)) >= min_separation for g in hues):
+            hues.append(h)
+    for k, h in enumerate(hues):
+        s, v = rng.uniform(150, 240), rng.uniform(140, 240)
+        bin_h = (h + rng.uniform(-3, 3)) % 180
+        out.append(('%s_%d' % (hue_name(h), k + 2),
+                    (round(h, 1), float(round(s)), float(round(v))),
+                    (round(bin_h, 1), float(round(max(90.0, s * rng.uniform(0.65, 0.85)))),
+                     float(round(v * rng.uniform(0.7, 0.9))))))
+    rng.shuffle(out)
+    return out
 
 
 @dataclass
@@ -92,6 +134,10 @@ class World:
     robot: list = field(default_factory=lambda: [0.0, 0.0, 0.0])
     things: list = field(default_factory=list)
     layout: str = 'square'        # see LAYOUTS
+    # None: the fixed orange / purple / yellow set. An int: random colours from that seed,
+    # because the real block colours are not known before the mission.
+    colour_seed: object = None
+    colours: object = None   # explicit [(name, block_hsv, bin_hsv)] x 3 (tests)
 
     def __post_init__(self):
         if self.layout not in LAYOUTS:
@@ -139,16 +185,39 @@ class World:
         # Walls / obstacles that hide parts of the arena from the start (A19, C3).
         for wall in walls:
             self.box(*wall)
-        # Blocks on podiums; colour names are deliberately not red/green/blue.
-        # Colours are measured as HSV; the robot never sees these names.
-        for ident, color, x, y, hsv, shape in blocks:
-            self.things.append(Thing(ident, color, x, y, 'block', hsv, shape))
+        # Colours are measured as HSV; the robot never sees the names (they are only used
+        # by the fake arm to check that a block went into the right bin).
+        colours, bin_order = self.block_colours(blocks)
+        # Blocks on podiums.
+        for (ident, _, x, y, _, shape), (name, hsv, _) in zip(blocks, colours):
+            self.things.append(Thing(ident, name, x, y, 'block', hsv, shape))
             self.box(x - 0.15, x + 0.15, y - 0.15, y + 0.15)
         # Bins close together next to the start point, not in a perfect line (C4).
         # Matte bins: same hue as their blocks, lower saturation/brightness.
-        for ident, color, x, y, hsv in BINS:
-            self.things.append(Thing(ident, color, x, y, 'bin', hsv, 'Bin'))
+        for (ident, _, x, y, _), k in zip(BINS, bin_order):
+            name, _, hsv = colours[k]
+            self.things.append(Thing(ident, name, x, y, 'bin', hsv, 'Bin'))
             self.box(x - 0.15, x + 0.15, y - 0.15, y + 0.15)
+
+    def block_colours(self, blocks):
+        """Colours [(name, block_hsv, bin_hsv)] for the three blocks, and the bin order.
+
+        bin_order[i] is the index (into the colours) of the colour of bin BINS[i].
+        """
+        if self.colours is not None:
+            return list(self.colours), [2, 0, 1]
+        if self.colour_seed is None:   # the fixed set of the layout
+            bin_hsv = {name: hsv for _, name, _, _, hsv in BINS}
+            colours = [(name, hsv, bin_hsv[name]) for _, name, _, _, hsv, _ in blocks]
+            names = [c[0] for c in colours]
+            return colours, [names.index(name) for _, name, _, _, _ in BINS]
+        rng = random.Random(self.colour_seed)
+        return random_colours(rng), rng.sample(range(3), 3)
+
+    def colour_summary(self):
+        """One-line list of every block and bin with its colour name and HSV (for logs)."""
+        return ', '.join('%s %s hsv(%.0f, %.0f, %.0f)' % (t.ident, t.color, *t.hsv)
+                         for t in self.things)
 
     # ----- grid helpers ----------------------------------------------------------------
 

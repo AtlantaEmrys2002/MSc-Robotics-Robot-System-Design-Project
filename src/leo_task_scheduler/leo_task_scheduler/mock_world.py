@@ -54,10 +54,18 @@ class MockWorld(Node):
         """Build the fake arena and create the publishers, action servers and timers."""
         super().__init__('mock_world')
         p = self.declare_parameter
+        # Block colours are not known in advance: by default every run gets new random
+        # colours (block_colours: fixed = the old orange / purple / yellow set).
+        seed = None
+        if p('block_colours', 'random').value != 'fixed':
+            seed = int(p('colour_seed', -1).value)
+            if seed < 0:
+                seed = int(time.time()) % 100000
         self.world = World(layout=p('layout', 'square').value,   # square | l_shape | irregular
                            lidar_range=float(p('lidar_range_m', 12.0).value),
                            camera_range=float(p('camera_range_m', 2.5).value),
-                           camera_fov_deg=float(p('camera_fov_deg', 80.0).value))
+                           camera_fov_deg=float(p('camera_fov_deg', 80.0).value),
+                           colour_seed=seed)
         self.base_frame = p('base_frame', 'base_footprint').value
         self.speed = float(p('nav_speed_mps', 0.5).value)
         self.turn_rate = float(p('nav_turn_rate_rps', 1.5).value)
@@ -90,6 +98,8 @@ class MockWorld(Node):
         self.create_timer(0.1, self.publish_tf, callback_group=group)
         self.create_timer(0.2, self.perceive, callback_group=group)
         self.create_timer(0.2, self.publish_markers, callback_group=group)
+        self.get_logger().info('MOCK colours (seed %s; the robot does not know them): %s'
+                               % (seed, self.world.colour_summary()))
         self.get_logger().warning('MOCK WORLD: fake SLAM, Nav2, arm and perception only')
 
     # ----- fake SLAM / TF --------------------------------------------------------------
@@ -153,7 +163,7 @@ class MockWorld(Node):
         c, s = math.cos(-ryaw), math.sin(-ryaw)
         for (h, sat, val), shape, x, y in seen:
             det = Detection()  # Millicent's format: {color: {h,s,v}, position, type}
-            det.color = HSV(h=h + random.uniform(-2.0, 2.0), s=sat, v=val)
+            det.color = HSV(h=float(h) + random.uniform(-2.0, 2.0), s=float(sat), v=float(val))
             det.type = shape
             dx, dy = x - rx, y - ry
             det.position = Point(x=dx * c - dy * s, y=dx * s + dy * c, z=0.0)
