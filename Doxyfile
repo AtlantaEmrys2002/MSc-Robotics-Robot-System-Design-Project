@@ -40,9 +40,7 @@ INPUT                  = README.md \
                          src/leo_task_scheduler/launch \
                          src/leo_rover_navigation/launch \
                          ci \
-                         docs \
-                         config/README.md \
-                         maps/README.md
+                         docs
 FILE_PATTERNS          = *.py *.md
 RECURSIVE              = YES
 EXCLUDE                = src/third_party docs/doxygen
