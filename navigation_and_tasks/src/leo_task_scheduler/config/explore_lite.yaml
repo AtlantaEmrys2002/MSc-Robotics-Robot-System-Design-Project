@@ -1,0 +1,39 @@
+# Exploration on the real robot with explore_lite (m-explore-ros2, src/third_party) and the
+# camera-coverage gate. Used by launch/mission.launch.py (explorer:=explore_lite, default).
+# Values marked CHECK need confirming on the robot. Write decimals as 2.0, not 2.
+
+# explore_lite: frontier search and goal selection (upstream algorithm).
+explore_node:
+  ros__parameters:
+    robot_base_frame: base_footprint
+    costmap_topic: /explore/coverage_map            # from the gate, NOT the plain /map
+    costmap_updates_topic: /explore/coverage_map_updates  # unused (full maps only)
+    visualize: true                 # RViz: /explore/frontiers
+    planner_frequency: 0.33         # re-select the best frontier every 3 s
+    progress_timeout: 30.0          # blacklist a frontier after 30 s without progress
+    potential_scale: 3.0            # cost = 3.0 * distance - 1.0 * frontier size
+    gain_scale: 1.0
+    orientation_scale: 0.0
+    min_frontier_size: 0.3          # metres; smaller unseen gaps can still hide a block
+    transform_tolerance: 0.3
+    return_to_init: false           # team decision: no return to the start
+    face_frontier: true             # LEO PATCH: arrive facing the frontier (camera)
+
+# Coverage gate: camera coverage map, pause/resume from the scheduler, search passes.
+explore_coverage:
+  ros__parameters:
+    global_frame: map
+    base_frame: base_footprint
+    map_topic: /map
+    robot_radius_m: 0.25            # half width 0.224 m + 0.02 m padding (nav2_params.yaml)
+    use_camera_coverage: true
+    camera_range_m: 2.0             # CHECK with perception (Millicent): reliable detection range
+    camera_fov_deg: 80.0            # CHECK: horizontal field of view of the detection camera
+    # Arena box in the map frame [x_min, x_max, y_min, y_max]; outside it is marked occupied
+    # for explore_lite so it never explores through gaps in the walls. CHECK in the lab, e.g.
+    # bounds: [-1.0, 7.0, -1.5, 6.5]. Leave unset (NaN) to disable.
+    repeat_search: false            # RQ4.4.1: when nothing is left, report it -> return to start
+    min_pass_sec: 15.0              # "complete" sooner than this after a start is retried
+    restart_delay_sec: 1.5
+    publish_period_sec: 1.0
+    map_max_age_sec: 15.0           # slam_toolbox publishes /map every 5 s

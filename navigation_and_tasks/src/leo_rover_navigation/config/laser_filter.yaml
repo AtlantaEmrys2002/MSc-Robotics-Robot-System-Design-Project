@@ -1,0 +1,20 @@
+# laser_filters chain: removes lidar hits on the robot itself (mast, cables, arm in its
+# driving pose) so they are not mapped or treated as obstacles.
+#
+# The box is the robot footprint (about 425 x 448 mm, see nav2_params.yaml) plus 10 mm.
+# MEASURE: once the lidar and arm are mounted, check in RViz that /scan_filtered has no
+# points on the robot and that nothing outside the robot is removed, then adjust.
+scan_to_scan_filter_chain:
+  ros__parameters:
+    filter1:
+      name: robot_body
+      type: laser_filters/LaserScanBoxFilter
+      params:
+        box_frame: base_footprint
+        min_x: -0.2225
+        max_x: 0.2225
+        min_y: -0.234
+        max_y: 0.234
+        min_z: -0.5
+        max_z: 1.5
+        invert: false
