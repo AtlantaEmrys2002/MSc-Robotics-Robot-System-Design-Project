@@ -1,131 +1,131 @@
-# 视觉 → 导航：perception bridge
+# Vision → navigation: perception bridge
 
-视觉模块（Millicent）只负责"在画面里认出了什么颜色、什么形状的东西、在哪"。把这些检测结果变成调度器能用的目标，由 `perception_bridge` 节点完成：
+The vision module (Millicent) only answers "what colour and shape of thing is in the image, and where". Turning these detections into targets the scheduler can use is done by the `perception_bridge` node:
 
 ```
-摄像头检测 /perception/detections (DetectionArray：HSV 颜色、相对机器人的位置、形状)
-   │  颜色分组（colour.py）+ TF：转到 map 坐标系（按图像拍摄时刻）
+Camera detections /perception/detections (DetectionArray: HSV colour, position relative to the robot, shape)
+   │  colour grouping (colour.py) + TF: into the map frame (at the image capture time)
    ▼
-跟踪（tracking.py）：多次检测合并成一个稳定 ID，过滤误检、已放进箱子的积木、正被抓着的积木
+Tracking (tracking.py): merges repeated detections into one stable ID, filters false detections, blocks already in a bin, the block being held
    │
    ▼
-停车位置（approach.py）：满足 RQ1.2.1 / RQ1.3.1（物体距机械臂底座 ≤ 250 mm）
+Parking pose (approach.py): satisfies RQ1.2.1 / RQ1.3.1 (object ≤ 250 mm from the arm base)
    │
    ▼
-/task_scheduler/submit_target（积木）、/task_scheduler/register_bin（箱子）
+/task_scheduler/submit_target (blocks), /task_scheduler/register_bin (bins)
 ```
 
-## 视觉模块的输出格式（Millicent，2026-11-04）
+## Output format of the vision module (Millicent, 2026-11-04)
 
-她的设计（每个物体）：
+Her design (per object):
 
 ```
 { color: {h, s, v}, position: {x, y, z}, type: "Pyramid" | "Cuboid" | "Cube" | "Sphere" }
-x, y, z 相对于机器人中心
+x, y, z relative to the robot centre
 ```
 
-对应的 ROS 接口在 `leo_task_interfaces` 中，结构与她的设计一致，只加了一个 header：
+The matching ROS interface is in `leo_task_interfaces`; it has the same structure as her design with one header added:
 
 ```
-# DetectionArray.msg   话题 /perception/detections，每帧一条
-std_msgs/Header header          # frame_id：位置所在坐标系（默认 base_link）；stamp：图像拍摄时刻
+# DetectionArray.msg   topic /perception/detections, one message per frame
+std_msgs/Header header          # frame_id: frame of the positions (default base_link); stamp: image capture time
 Detection[] detections
 
 # Detection.msg
-HSV color                       # float32 h, s, v（默认 OpenCV 范围：h 0–180，s/v 0–255）
-geometry_msgs/Point position    # 相对机器人中心，单位 m
-string type                     # 形状；箱子用 "Bin"（可在 bin_types 参数中修改）
+HSV color                       # float32 h, s, v (default OpenCV ranges: h 0–180, s/v 0–255)
+geometry_msgs/Point position    # relative to the robot centre, in m
+string type                     # shape; bins use "Bin" (configurable in the bin_types parameter)
 ```
 
-转换节点怎么处理她的字段：
+How the bridge uses her fields:
 
-| 她的字段 | 处理方式 |
+| Her field | Handling |
 | --- | --- |
-| `color` (HSV) | 按色相自动分组（`colour.py`）：色相相差 ≤ `hue_tolerance` 的归为同一种颜色，记作 `hue_014` 这样的标签。积木先送到同一组的箱子；**积木和箱子分到不同组时**（代码不依赖具体颜色；哑光箱子在别的光照下色相可能偏 10 以上，白色积木的箱子可能被看成 grey），按**颜色相似度**匹配，见下文。分组只用色相，因为饱和度和亮度受光照和材质（哑光箱子、亮面积木）影响很大；饱和度太低的物体归为 white / grey / black |
-| `position` | 按 header 的坐标系和时刻，通过 TF 转到 map 坐标系 |
-| `type` | 属于 `bin_types` 的是箱子，其他都是积木；积木的形状会一路传给机械臂（`Target.shape`），抓取时可能用得上 |
+| `color` (HSV) | Grouped by hue automatically (`colour.py`): hues within `hue_tolerance` form one colour, labelled like `hue_014`. A block first goes to the bin of the same group; **when block and bin end up in different groups** (the code does not depend on specific colours; a matte bin's hue can shift by more than 10 under other lighting, and a white block's bin may be seen as grey), they are matched by **colour similarity**, see below. Grouping uses hue only, because saturation and brightness change a lot with lighting and material (matte bins, glossy blocks); objects with too little saturation are classed as white / grey / black |
+| `position` | Transformed into the map frame with TF, using the frame and time in the header |
+| `type` | Types in `bin_types` are bins, everything else is a block; a block's shape is passed all the way to the arm (`Target.shape`), which may use it for grasping |
 
-### 需要确认的事（2026-11-04：时间戳已加上，不使用置信度）
+### To confirm (2026-11-04: timestamp added, confidence not used)
 
-### 积木和箱子怎么配对（颜色已选定为红、绿、蓝，但代码不依赖具体颜色）
+### How blocks and bins are paired (colours chosen as red, green and blue, but the code does not depend on specific colours)
 
-团队选定的积木颜色是红色、绿色和蓝色，但代码里没有颜色名单，也不写死这三种颜色的阈值。这样换了光照、颜色整体偏移时照样能配对，以后换颜色也不用改代码。代码也能处理白色、黑色，或者两块颜色比较接近（比如橙和黄、蓝和紫，可能被分进同一个色相组）的情况。配对不靠颜色名字，而是这样做：
+The team has chosen red, green and blue blocks, but the code has no colour list and no fixed thresholds for these three colours. So pairing still works when lighting shifts all colours, and changing the colours later needs no code change. The code also handles white, black, or two fairly similar colours (e.g. orange and yellow, blue and purple, which may fall into the same hue group). Pairing does not rely on colour names; it works like this:
 
-1. **按位置区分物体**：每块积木、每个箱子都按**位置**合并成一个目标（积木 0.3 m 内、箱子 0.2 m 内算同一个），所以两个颜色相近的箱子也不会被合成一个。每次检测还会得到一个色相组标签（`hue_105`、`white` 等），标签偶尔会跳（比如 white / grey），取出现次数最多的那个。
-2. **记录平均颜色**：转换节点为每块积木、每个箱子记录平均颜色。彩色的看色相，白 / 灰 / 黑看亮度。
-3. **一块积木配一个箱子**：
-   - 三个箱子都看到了（`expected_bins: 3`）：在所有一一对应的配对方案里，选总颜色差最小的那个；
-   - 还没看全：只有很明确时才先配对，也就是同色相组里只有这一个箱子并且颜色差 ≤ `bin_match_max_distance`（0.25），或者颜色差 ≤ `bin_match_sure_distance`（0.08，约等于色相差 7）。否则先不配对，机器人会在起点区域转圈，等看到全部箱子再配。
-4. **调度器怎么知道**：每块积木的"颜色"字段直接用它的 ID（例如 `hue_021_1`），配好的箱子也用这个 ID 登记（日志里显示 `bin_2 (as hue_021_1)`）。调度器照旧按名字匹配，不需要改动。
+1. **Objects are told apart by position**: each block and bin is merged into one target by **position** (within 0.3 m for blocks, 0.2 m for bins), so two bins of similar colour are never merged. Each detection also gets a hue-group label (`hue_105`, `white`, etc.); labels occasionally flip (e.g. white / grey), so the most frequent one is used.
+2. **Average colour**: the bridge keeps an average colour for each block and bin: hue for chromatic colours, brightness for white / grey / black.
+3. **One bin per block**:
+   - All three bins seen (`expected_bins: 3`): among all one-to-one pairings, pick the one with the smallest total colour difference;
+   - Not all seen yet: pair early only when it is clear, i.e. this is the only bin in the same hue group and the colour difference is ≤ `bin_match_max_distance` (0.25), or the colour difference is ≤ `bin_match_sure_distance` (0.08, about 7 in hue). Otherwise wait; the robot turns on the spot in the start area until it has seen all bins, then pairs.
+4. **How the scheduler learns it**: each block's "colour" field is simply its ID (e.g. `hue_021_1`), and the paired bin is registered under the same ID (the log shows `bin_2 (as hue_021_1)`). The scheduler still matches by name and needs no change.
 
-离线测试用随机颜色跑了完整任务：箱子色相偏差最大 ±10、箱子更暗更淡、有白色积木，在方形和不规则场地上各 20 次全部送对；另有白 + 黑积木、橙黄同组、跨 0/180 的红色等专门测试。改之前，色相偏差 ±10 时约三分之一失败，有白色积木时大部分失败（`tests/test_unknown_colours.py`）。
+The offline tests ran full missions with random colours: bin hue offsets up to ±10, darker and paler bins, white blocks; 20 runs each in the square and irregular arenas, all delivered correctly. There are also dedicated tests for white + black blocks, orange and yellow in one group, and red across 0/180. Before this change, about a third of the runs failed with ±10 hue offsets, and most failed with a white block (`tests/test_unknown_colours.py`).
 
-仍然做不到的情况：两块积木颜色几乎一样（色相差小于箱子自身的偏差），这时谁也分不清，需要视觉提供更可靠的颜色，或者增加形状等其他特征。
+Still not possible: two blocks of almost the same colour (hue difference smaller than the bins' own offsets). Then nothing can tell them apart; vision would have to provide more reliable colours, or another feature such as shape.
 
-坐标系和颜色范围等第一次上车测试时一起核对：机器人静止，在正前方 1 m 放一块积木，看转换节点日志里报出的位置和颜色分组是否合理；再用 `ros2 run tf2_tools view_frames` 确认 `base_link` 的位置。
+Check the frames and colour ranges together during the first test on the robot: with the robot standing still, put a block 1 m straight ahead and check that the position and colour group in the bridge's log make sense; then confirm where `base_link` is with `ros2 run tf2_tools view_frames`.
 
-1. **HSV 的范围**：OpenCV 默认 h 是 0–180、s/v 是 0–255；如果她用 0–360 或 0–1，就改 `hue_max` / `sv_max`。
-2. **箱子怎么报**：她的 type 列表里没有箱子。建议箱子用 `"Bin"`；如果箱子被识别成 `"Cuboid"`，而积木里也有长方体，就无法区分了。
-3. ~~时间戳~~：已加上。确认填的是**图像拍摄时刻**而不是处理完成时刻（否则机器人在动时位置会偏差：车速 × 处理延迟，例如 0.3 m/s × 0.2 s = 6 cm）。
-4. **坐标系**："机器人中心"具体是哪个坐标系（`base_link`？），坐标轴方向是否为 x 前、y 左、z 上（ROS 惯例），单位是否为米。
-5. **位置指的是哪里**：积木的中心；箱子是箱口中心还是箱子中心。
-6. **同一种颜色会不会有两块积木**：转换节点按"颜色 + 位置"区分积木，同色的两块只要相距超过 0.3 m 也能区分。
+1. **HSV ranges**: OpenCV defaults are h 0–180 and s/v 0–255; if she uses 0–360 or 0–1, change `hue_max` / `sv_max`.
+2. **How bins are reported**: her type list has no bin. Suggest bins use `"Bin"`; if bins are recognised as `"Cuboid"` and some blocks are cuboids too, they cannot be told apart.
+3. ~~Timestamp~~: added. Confirm it is the **image capture time**, not the time processing finished (otherwise positions are off while the robot moves: speed × processing delay, e.g. 0.3 m/s × 0.2 s = 6 cm).
+4. **Frame**: which frame exactly is "robot centre" (`base_link`?), whether the axes are x forward, y left, z up (ROS convention), and whether units are metres.
+5. **Which point the position refers to**: the block centre; for bins, the centre of the opening or of the bin.
+6. **Can there be two blocks of the same colour**: the bridge tells blocks apart by "colour + position", so two blocks of the same colour more than 0.3 m apart are still distinguished.
 
-## 颜色已选定为红、绿、蓝，但代码不依赖具体颜色：能处理什么、不能处理什么
+## Colours chosen as red, green and blue, but the code does not depend on specific colours: what can and cannot be handled
 
-代码里没有任何颜色名单，所以除了选定的红、绿、蓝，积木是什么颜色都可以：
-- 任意色相都行，红色也可以。红色的色相在 0 附近，也在 180 附近，代码把色相当成一个圈来处理，178 和 2 算同一种颜色；
-- 白色、灰色、黑色（饱和度低于 `min_saturation`，或亮度低于 `dark_value`）按亮度分组；
-- 哑光箱子和亮面积木只要色相接近，就会归为同一组。
+The code has no colour list, so besides the chosen red, green and blue, blocks can be any colour:
+- Any hue works, including red. Red's hue is near 0 and also near 180; the code treats hue as a circle, so 178 and 2 are the same colour;
+- White, grey and black (saturation below `min_saturation`, or value below `dark_value`) are grouped by brightness;
+- A matte bin and a glossy block are grouped together as long as their hues are close.
 
-离线测试（`test_explore_lite.py`）覆盖了 6 组随机颜色、另外两种场地形状下的随机颜色，以及一个专门的"红色跨 0/180"测试。另外在三种场地里各手动跑了 20 组随机颜色：只要积木被看到，每一块都送对了箱子。模拟世界每次启动也会随机换颜色。
+The offline tests (`test_explore_lite.py`) cover 6 random colour sets, random colours in the two other arena shapes, and a dedicated "red across 0/180" test. In addition, 20 random colour sets were run by hand in each of the three arenas: every block that was seen went to the right bin. The mock world also picks new random colours at each start.
 
-暗色物体：OpenCV 里很暗的像素饱和度常常很高，但色相是噪声。所以亮度低于 `dark_value` 的测量值，分类（`HueClassifier`）和积木-箱子配对（`ColourFeature`）都当作黑色处理，不看色相。
+Dark objects: very dark pixels in OpenCV often have high saturation, but their hue is noise. So measurements with value below `dark_value` are treated as black, ignoring hue, both in classification (`HueClassifier`) and in block–bin pairing (`ColourFeature`).
 
-**仍然可能出错的情况**（实测时要注意）：
-- **两种积木颜色太接近**：色相相差不到 `hue_tolerance`（默认 10，即 20°），比如红和橙、蓝和青，会被当成同一种颜色。**选定的红、绿、蓝在色环上正好均匀分开**：OpenCV 色相里红色在 0/180 附近，绿色约 60，蓝色约 120，两两相差约 60（即 120°），远大于 `hue_tolerance`，不容易混淆。要注意的是红色跨 0/180（代码已按圆周处理），以及蓝色偏青（约 90～100）或偏紫（约 130～140）时与绿、红的间隔会缩小。拿到真实积木后，先测出各自的 HSV，确认相差够大；必要时减小 `hue_tolerance`。
-- **积木和箱子的色相差太多**：同一种颜色的积木和箱子，色相相差超过 `hue_tolerance`，会被当成两种颜色，机器人就找不到对应的箱子。
-- **箱子饱和度太低**：箱子颜色很淡，饱和度低于 `min_saturation`（60），会被归为 white 或 grey，而积木归为某个色相，两者对不上。同样需要实测后调整参数。
+**Cases that can still go wrong** (watch for them in lab tests):
+- **Two block colours too close**: hues less than `hue_tolerance` apart (default 10, i.e. 20°), e.g. red and orange or blue and cyan, are treated as one colour. **The chosen red, green and blue are evenly spaced on the colour wheel**: in OpenCV hue, red is near 0/180, green about 60 and blue about 120, about 60 apart (120°), far more than `hue_tolerance`, so they are hard to confuse. Things to watch: red crosses 0/180 (the code already treats hue as a circle), and blue drifting towards cyan (about 90–100) or purple (about 130–140) narrows its gap to green or red. Once the real blocks arrive, measure their HSV and check the differences are large enough; reduce `hue_tolerance` if needed.
+- **Block and bin hues too far apart**: if a block and its bin of the same colour differ in hue by more than `hue_tolerance`, they are treated as two colours and the robot cannot find the matching bin.
+- **Bin saturation too low**: if a bin is very pale with saturation below `min_saturation` (60), it is classed as white or grey while the block gets a hue, and the two do not match. This also needs adjusting after measuring.
 
-拿到真实积木和箱子后，最好让 Millicent 在实验室光照下，把红、绿、蓝三块积木和三个箱子的 HSV 各测几次，看看是否满足上面的条件，尤其是同色积木和箱子的色相差、箱子的饱和度。
+Once the real blocks and bins arrive, ideally Millicent measures the HSV of the red, green and blue blocks and the three bins several times under lab lighting, to check the conditions above, especially the hue difference between each block and its bin and the bins' saturation.
 
-## 过滤规则
+## Filter rules
 
-| 规则 | 原因 |
+| Rule | Reason |
 | --- | --- |
-| 同一个东西至少看到 `min_hits`（默认 3）次才上报 | 防止一帧误检让机器人白跑一趟（她的格式没有置信度，只靠这一条过滤） |
-| 箱子附近 0.35 m 内的积木忽略 | 已经放进箱子的积木还看得见，不能再当成新目标 |
-| 机器人附近 0.45 m 内的积木忽略 | 机械臂上正抓着的积木 |
-| 每种颜色只有一个箱子 | C4：每种颜色一个箱子 |
-| 看到积木时每 3 s 重新上报一次 | 调度器会拒绝重复的；但如果它因为检测过期放弃了某个目标，重新上报能让它恢复 |
+| An object is reported only after being seen at least `min_hits` (default 3) times | Prevents a single false detection from sending the robot on a wasted trip (her format has no confidence, so this is the only filter) |
+| Blocks within 0.35 m of a bin are ignored | Blocks already in a bin are still visible and must not become new targets |
+| Blocks within 0.45 m of the robot are ignored | The block held by the arm |
+| One bin per colour | C4: one bin per colour |
+| While a block is visible, it is reported again every 3 s | The scheduler rejects duplicates; but if it dropped a target because the detection was too old, reporting again lets it recover |
 
-## 停车位置怎么算（RQ1.2.1 / RQ1.3.1）
+## How the parking pose is computed (RQ1.2.1 / RQ1.3.1)
 
-机器人车头朝向物体停车。机械臂底座在 base_footprint 前方 `arm_base_x_m` 处，所以：
+The robot parks facing the object. The arm base is `arm_base_x_m` in front of base_footprint, so:
 
-物体到机械臂底座的距离 = 停车距离（base_footprint 到物体）− `arm_base_x_m`
+distance from object to arm base = parking distance (base_footprint to object) − `arm_base_x_m`
 
-停车距离从"车头刚好不碰到展台或箱子"开始，逐步加大到"物体离机械臂底座刚好 250 mm"为止，取第一个能放下整辆车（矩形外廓按朝向旋转，加 2 cm 余量，并且全部落在地图上已知的空地）的位置。方向优先选朝着机器人当前所在的一侧，绕路最少。
+The parking distance starts where the robot front just clears the podium or bin and grows until the object is exactly 250 mm from the arm base; the first pose where the whole robot fits (rectangular outline rotated to the heading, plus a 2 cm margin, entirely on known free space in the map) is used. Directions facing the side where the robot currently is are tried first, to minimise detours.
 
-**如果找不到满足 250 mm 的位置，就不上报**，并打印警告 "No parking pose within 250 mm"：停到够不着的地方也没用。
+**If no pose within 250 mm is found, the object is not reported**, and the warning "No parking pose within 250 mm" is printed: parking where the arm cannot reach is pointless.
 
-### ⚠️ 几何余量非常小，需要尽快确认
+### ⚠️ The geometric margin is very small and must be confirmed soon
 
-按默认值：车长 0.425 m、余量 0.02 m、展台半宽 0.15 m，则停车距离至少 0.3825 m；机械臂底座在中心前 0.15 m，则停车距离最多 0.40 m。**两者之间只有 1.75 cm 的余地。** 节点启动时，如果参数组合在几何上无解，会直接报错。
+With the defaults (robot length 0.425 m, margin 0.02 m, podium half-width 0.15 m) the parking distance is at least 0.3825 m; with the arm base 0.15 m in front of the centre it is at most 0.40 m. **That leaves only 1.75 cm.** If the parameters have no geometric solution, the node reports an error at start-up.
 
-需要确认：
-- **Mitesha / Elkiya**：机械臂底座的实际安装位置（`arm_base_x_m`），越靠前越好；
-- **问 stakeholder**：展台的尺寸（`podium_radius_m`）；
-- **实测**：箱子的外形尺寸（`bin_radius_m`）。
+To confirm:
+- **Mitesha / Elkiya**: the actual mounting position of the arm base (`arm_base_x_m`); the further forward, the better;
+- **Ask the stakeholder**: the podium size (`podium_radius_m`);
+- **Measure**: the outer size of the bins (`bin_radius_m`).
 
-## 参数
+## Parameters
 
-见 `src/leo_task_scheduler/config/perception_bridge.yaml`，标了 MEASURE 或 CHECK 的都要确认。
+See `src/leo_task_scheduler/config/perception_bridge.yaml`; everything marked MEASURE or CHECK needs confirming.
 
-## 测试
+## Tests
 
-- `tests/test_colour.py`：颜色分组（同色不同光照、红色跨 0/180、低饱和度等）；
-- `tests/test_perception_bridge_logic.py`：跟踪和停车位置规划（15 个测试）；
-- `tests/test_ros_nodes_stubbed.py`：节点回调（坐标变换、上报、无解时不上报）；
-- `tests/test_mock_mission.py`：端到端任务，视觉经过同样的跟踪和停车位置代码；
-- 模拟世界 `mock_world` 按她的格式发布检测结果（积木和箱子的 HSV 不完全相同，色相带 ±2 噪声），在 ROS 里由真正的转换节点处理（`mock_mission.launch.py`）；模拟机械臂只有在颜色真正匹配时才放置成功，所以分组错了任务会失败。
+- `tests/test_colour.py`: colour grouping (same colour under different lighting, red across 0/180, low saturation, etc.);
+- `tests/test_perception_bridge_logic.py`: tracking and parking-pose planning (15 tests);
+- `tests/test_ros_nodes_stubbed.py`: node callbacks (coordinate transforms, reporting, no report when there is no solution);
+- `tests/test_mock_mission.py`: end-to-end mission, with vision going through the same tracking and parking-pose code;
+- The mock world `mock_world` publishes detections in her format (block and bin HSV not identical, ±2 hue noise), processed in ROS by the real bridge (`mock_mission.launch.py`); the mock arm only places successfully when the colours really match, so wrong grouping makes the mission fail.

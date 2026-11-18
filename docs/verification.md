@@ -1,139 +1,139 @@
-# 验证测试流程：RQ1 移动 / RQ4 导航
+# Verification test procedure: RQ1 Mobility / RQ4 Navigation
 
-第二学期的技术演示要对每条需求做交通灯分析，本文件给出 RQ1 和 RQ4 每一条的测试方法、通过标准和要保存的证据。通过标准与已提交的 DR 表（2026_11_09 版）Verification Matrix 一致。
+The second-semester technical demonstration needs a traffic-light analysis of every requirement. This file gives, for each RQ1 and RQ4 requirement, the test method, the pass criterion and the evidence to keep. The pass criteria match the Verification Matrix of the submitted DR sheet (2026_11_09 version).
 
-状态说明：🟢 通过 · 🟡 部分通过 / 有条件通过 · 🔴 未通过 · ⚪ 未测
+Status: 🟢 pass · 🟡 partial / conditional pass · 🔴 fail · ⚪ not tested
 
-## 通用准备
+## General preparation
 
-每次测试前记录：日期、地点、Git 提交（`git rev-parse --short HEAD`）、改过的参数、电池电量、测试人。
+Before each test, record: date, place, Git commit (`git rev-parse --short HEAD`), changed parameters, battery level, tester.
 
-录制数据，便于事后复盘和截图：
+Record data for later review and screenshots:
 
 ```bash
-ros2 bag record -o rq_<编号>_<日期> /map /scan_filtered /tf /tf_static /cmd_vel \
+ros2 bag record -o rq_<number>_<date> /map /scan_filtered /tf /tf_static /cmd_vel \
   /task_scheduler/status /explore_coverage/status /explore/status /perception/detections \
   /navigate_to_pose/_action/status
 ```
 
-同时**用手机拍视频**，镜头里要能看到机器人和场地。演示用的证据以视频和卷尺测量为主，rosbag 作为补充。
+Also **film it on a phone**, with the robot and the arena in view. Evidence for the demonstration is mainly video and tape-measure readings; rosbags are supplementary.
 
-每条测试先在模拟环境（[mock-mission.md](mock-mission.md)）或离线测试中走一遍；那只能说明逻辑没问题，不能作为通过证据。
+Run each test once in simulation ([mock-mission.md](mock-mission.md)) or the offline tests first; that only shows the logic is right and does not count as passing evidence.
 
-## RQ1 移动
+## RQ1 Mobility
 
-通过标准照抄已提交的 DR 表（2026_11_09 版）Verification Matrix。
+Pass criteria are copied from the Verification Matrix of the submitted DR sheet (2026_11_09 version).
 
-### RQ1.1 自主在场地内行驶 — 演示
+### RQ1.1 Drive autonomously in the arena — Demonstration
 
-- **通过标准**：一次完整任务中，机器人自己在场地里行驶，没有任何遥控输入。
-- **步骤**：遥控器放下，用 `/task_scheduler/start` 启动，全程不碰遥控。
-- **证据**：完整任务视频；`ros2 topic info /cmd_vel -v` 截图，证明 `/cmd_vel` 的唯一发布者是 Nav2 collision_monitor。
+- **Pass criterion**: during a full mission, the robot drives in the arena by itself without any remote-control input.
+- **Steps**: put the remote control down, start with `/task_scheduler/start`, do not touch the remote at any point.
+- **Evidence**: video of the full mission; screenshot of `ros2 topic info /cmd_vel -v` showing that the only publisher of `/cmd_vel` is Nav2 collision_monitor.
 
-### RQ1.1.1 含机械臂行驶姿态的整车宽度 ≤ 448 mm — 检查
+### RQ1.1.1 Width of the whole robot with the arm in its driving pose ≤ 448 mm — Inspection
 
-- **通过标准**：设计图纸确认宽度不超过 448 mm；装好后实测宽度 ≤ 448 mm。
-- **步骤**：机械臂收到行驶姿态，用卷尺量整车最宽处，雷达支架和线缆也要算进去。
-- **证据**：图纸截图和带卷尺的照片。实测值同时填进 `nav2_params.yaml` 的 footprint 和 `perception_bridge.yaml`。
+- **Pass criterion**: the design drawings confirm a width of at most 448 mm; after assembly the measured width is ≤ 448 mm.
+- **Steps**: put the arm in its driving pose and measure the widest point of the robot with a tape measure, including the lidar mount and cables.
+- **Evidence**: drawing screenshot and photo with the tape measure. Also enter the measured value into the footprint in `nav2_params.yaml` and into `perception_bridge.yaml`.
 
-### RQ1.2 停得够近，机械臂能抓到积木 — 演示
+### RQ1.2 Stop close enough for the arm to reach the block — Demonstration
 
-- **通过标准**：10/10 次，机器人开到积木旁停下后，机械臂在**轮子不动**的情况下能碰到积木（不要求抓起）。
-- **步骤**：只运行 SLAM、Nav2、perception bridge 和调度器（`exploration_enabled: false`）；机器人从 1–2 m 外出发，停稳后让机械臂伸过去碰积木。
-- **证据**：视频。
+- **Pass criterion**: 10/10 times, after the robot has driven to a block and stopped, the arm can touch the block **without the wheels moving** (picking it up is not required).
+- **Steps**: run only SLAM, Nav2, the perception bridge and the scheduler (`exploration_enabled: false`); the robot starts 1–2 m away; once it has stopped, let the arm reach out and touch the block.
+- **Evidence**: video.
 
-### RQ1.2.1 停车后积木距机械臂底座 ≤ 250 mm — 测试
+### RQ1.2.1 Block ≤ 250 mm from the arm base after stopping — Test
 
-- **通过标准**：10/10 次 ≤ 250 mm（表中写的是 "approaches to a bin"，按需求本身的意思，测的是积木）。
-- **步骤**：同 RQ1.2，停稳后用卷尺量积木中心到机械臂底座中心的水平距离。换不同位置和方向，共 10 次。
-- **证据**：每次的测量值填表，附照片；perception bridge 日志里 "No parking pose within 250 mm" 的报警次数也要记录。
-- **相关参数**：`perception_bridge.yaml`（`arm_base_x_m`、`podium_radius_m`），`nav2_params.yaml`（`xy_goal_tolerance`）。
+- **Pass criterion**: 10/10 times ≤ 250 mm (the sheet says "approaches to a bin"; following the requirement itself, the block is measured).
+- **Steps**: as RQ1.2; once stopped, measure the horizontal distance from the block centre to the arm base centre with a tape measure. Use different positions and directions, 10 times in total.
+- **Evidence**: each measurement in the table, with photos; also record how often the perception bridge logged "No parking pose within 250 mm".
+- **Related parameters**: `perception_bridge.yaml` (`arm_base_x_m`, `podium_radius_m`), `nav2_params.yaml` (`xy_goal_tolerance`).
 
-### RQ1.3 停得够近，能放进同色箱子 — 演示
+### RQ1.3 Stop close enough to place into the bin of the same colour — Demonstration
 
-- **通过标准**：连续 5 次中至少 4 次，机器人抓起一块积木，放进**同色**箱子。
-- **证据**：视频；`/task_scheduler/status` 的状态序列。
+- **Pass criterion**: in at least 4 of 5 consecutive attempts, the robot picks up a block and places it into the bin of the **same colour**.
+- **Evidence**: video; state sequence from `/task_scheduler/status`.
 
-### RQ1.3.1 停车后箱口中心距机械臂底座 ≤ 250 mm — 测试
+### RQ1.3.1 Bin opening centre ≤ 250 mm from the arm base after stopping — Test
 
-- **通过标准**：10/10 次 ≤ 250 mm，三种颜色的箱子都要测到。
-- **步骤**：机器人抓着积木开到同色箱子，停稳后测量箱口中心到机械臂底座的水平距离。
-- **证据**：同 RQ1.2.1。
+- **Pass criterion**: 10/10 times ≤ 250 mm, covering the bins of all three colours.
+- **Steps**: the robot carries a block to the bin of the same colour; once stopped, measure the horizontal distance from the centre of the bin opening to the arm base.
+- **Evidence**: as RQ1.2.1.
 
-## RQ4 导航
+## RQ4 Navigation
 
-### RQ4.1 不预先给地图 — 演示
+### RQ4.1 No map given in advance — Demonstration
 
-- **通过标准**：至少两次成功的完整任务（探索、抓起积木、放进箱子；这一条不要求放对箱子），场地布局随机，有障碍物，需要探索。
-- **步骤**：每次重新摆放场地，清空 `maps/` 目录，从起点启动。
-- **证据**：RViz 录屏，显示地图从无到有；启动命令里没有 `map:=` 参数。
+- **Pass criterion**: at least two successful full missions (explore, pick up a block, place it into a bin; the right bin is not required for this one) in a random arena layout with obstacles that requires exploration.
+- **Steps**: rearrange the arena each time, empty the `maps/` folder, start from the start position.
+- **Evidence**: RViz screen recording showing the map built from nothing; no `map:=` argument in the launch command.
 
-### RQ4.1.1 找到全部三块积木，包括起点看不到的 — 演示
+### RQ4.1.1 Find all three blocks, including those not visible from the start — Demonstration
 
-- **通过标准**：三块积木**都**被障碍物挡住、从起点看不到；机器人从探索开始，一直找到最后一块。
-- **证据**：视频；perception bridge 日志里有三条 "Reported block ..."；`/explore_coverage/status` 显示摄像头覆盖的推进过程。
+- **Pass criterion**: **all** three blocks are hidden behind obstacles and not visible from the start; the robot starts exploring and keeps searching until it finds the last block.
+- **Evidence**: video; three "Reported block ..." lines in the perception bridge log; `/explore_coverage/status` showing the camera coverage growing.
 
-### RQ4.2 不碰撞障碍物、展台、箱子和场地边界 — 演示
+### RQ4.2 No collisions with obstacles, podiums, bins or the arena boundary — Demonstration
 
-- **通过标准**：一次完整任务中，对于起点看不到的障碍物，机器人会绕开或明显改变路线。
-- **证据**：视频；`collision_monitor_state` 话题的记录。
+- **Pass criterion**: during a full mission, the robot goes around obstacles not visible from the start, or clearly changes its route.
+- **Evidence**: video; recording of the `collision_monitor_state` topic.
 
-### RQ4.2.1 通过比车宽 100 mm 的间隙时不碰到任何东西 — 演示
+### RQ4.2.1 Pass a gap 100 mm wider than the robot without touching anything — Demonstration
 
-- **通过标准**：一次完整任务中，成功通过至少 3 个宽度为"车宽 + 100 mm"的间隙（表中写的是 "less than or equal to"；按需求本身的意思，间隙就摆成车宽 + 100 mm）。
-- **准备**：先实测车宽，再用箱子或纸板摆出间隙，用卷尺确认宽度。
-- **证据**：正对间隙拍的视频，慢放检查有没有接触。另外测一次与车同宽的间隙，记录 Nav2 的反应（预期是认为走不通、另找路线）。
+- **Pass criterion**: during a full mission, pass at least 3 gaps of width "robot width + 100 mm" (the sheet says "less than or equal to"; following the requirement itself, the gaps are set to robot width + 100 mm).
+- **Preparation**: measure the robot width first, then build the gaps from boxes or cardboard and check their width with a tape measure.
+- **Evidence**: video filmed facing the gap, played in slow motion to check for contact. Also test a gap as wide as the robot and record how Nav2 reacts (expected: it treats it as impassable and finds another route).
 
-### RQ4.2.2 路径上有障碍物时停车或绕开，不碰到 — 演示
+### RQ4.2.2 Stop or go around obstacles on the path without touching them — Demonstration
 
-- **通过标准**：连续 3 次完整任务中至少 2 次，机器人没有碰到障碍物、展台、场地的边界（表中写的是 nets，实际场地改用墙）或自己的底盘。
-- **建议**：其中至少一次在机器人出发后，往它规划路径前方约 1 m 处放一个箱子，证明需求本身"障碍物在路径上"的情况。
-- **证据**：视频；`collision_monitor_state` 话题的记录。
+- **Pass criterion**: in at least 2 of 3 consecutive full missions, the robot does not touch obstacles, podiums, the arena boundary (the sheet says nets; the real arena uses walls) or its own base.
+- **Suggestion**: in at least one run, after the robot has started, put a box about 1 m ahead on its planned path, to show the requirement's own case of "obstacle on the path".
+- **Evidence**: video; recording of the `collision_monitor_state` topic.
 
-### RQ4.3 先去积木，再去同色箱子 — 演示
+### RQ4.3 Go to the block first, then to the bin of the same colour — Demonstration
 
-- **通过标准**：一次完整任务中，机器人探索、发现积木，并在积木和同色箱子之间往返（这一条不要求放对箱子）。
-- **证据**：视频；`/task_scheduler/status` 的状态序列（NAVIGATING_TO_OBJECT → PICKING → NAVIGATING_TO_BIN → PLACING）。
+- **Pass criterion**: during a full mission, the robot explores, finds blocks, and travels between a block and the bin of the same colour (the right bin is not required for this one).
+- **Evidence**: video; state sequence from `/task_scheduler/status` (NAVIGATING_TO_OBJECT → PICKING → NAVIGATING_TO_BIN → PLACING).
 
-### RQ4.3.1 在地图中记录每个箱子的位置 — 测试
+### RQ4.3.1 Record each bin's position in the map — Test
 
-- **通过标准**：同 RQ3.9（表中写 "See test for RQ3.9"）。
-- **额外证据**：`/task_scheduler/status` 的 `bins` 字段列出三个箱子的地图坐标。可以同时用卷尺量出箱子相对起点的位置，做对比。
+- **Pass criterion**: as RQ3.9 (the sheet says "See test for RQ3.9").
+- **Additional evidence**: the `bins` field of `/task_scheduler/status` lists the map coordinates of the three bins. The bins' positions relative to the start can also be measured with a tape measure for comparison.
 
-### RQ4.4 任务结束时停在起点 — 演示
+### RQ4.4 End the mission at the start — Demonstration
 
-- **通过标准**：一次成功的完整任务后，机器人自己关机。
-- **代码行为**：放完第三块时，机器人就在起点旁的箱子边，进入 SHUTTING_DOWN，在 `/system/shutdown` 上发消息（`shutdown_on_complete: true`）。
-- **证据**：视频；状态记录 `SHUTTING_DOWN` → `COMPLETED`。
+- **Pass criterion**: after a successful full mission, the robot shuts itself down.
+- **Code behaviour**: when the third block is placed, the robot is next to the bins beside the start; it enters SHUTTING_DOWN and publishes on `/system/shutdown` (`shutdown_on_complete: true`).
+- **Evidence**: video; state record `SHUTTING_DOWN` → `COMPLETED`.
 
-### RQ4.4.1 探索完仍未找齐时返回起点 — 测试
+### RQ4.4.1 Return to the start if exploration ends with blocks missing — Test
 
-- **通过标准**：场地里只放两块积木；机器人把整个场地探索完后，返回起点。
-- **代码行为**：日志出现 "Search exhausted"，状态进入 `RETURNING_HOME`，最终 `COMPLETED`，`outcome: search_exhausted`。
-- **证据**：视频；`/task_scheduler/status` 和 `/explore_coverage/status` 的记录。
+- **Pass criterion**: only two blocks are put in the arena; after exploring the whole arena, the robot returns to the start.
+- **Code behaviour**: the log shows "Search exhausted", the state goes to `RETURNING_HOME` and finally `COMPLETED` with `outcome: search_exhausted`.
+- **Evidence**: video; recordings of `/task_scheduler/status` and `/explore_coverage/status`.
 
-### RQ4.4.2 放完第三块后停止导航 — 测试
+### RQ4.4.2 Stop navigating after the third block — Test
 
-- **通过标准**：每次完整任务中，第三块放进箱子后，导航软件停止。
-- **证据**：状态记录 `PLACING` → `SHUTTING_DOWN` → `COMPLETED`（`outcome: all_delivered`），之后不再有新的 Nav2 目标（`/navigate_to_pose/_action/status` 的记录）。
+- **Pass criterion**: in every full mission, the navigation software stops after the third block is placed into a bin.
+- **Evidence**: state record `PLACING` → `SHUTTING_DOWN` → `COMPLETED` (`outcome: all_delivered`), with no new Nav2 goals afterwards (recording of `/navigate_to_pose/_action/status`).
 
-### RQ4.5 卡住时自救 — 测试
+### RQ4.5 Recover when stuck — Test
 
-- **通过标准**：故意把机器人挡住，4 次中至少 3 次开始尝试自救。
-- **证据**：视频。
+- **Pass criterion**: when the robot is deliberately blocked, it starts trying to recover in at least 3 of 4 attempts.
+- **Evidence**: video.
 
-### RQ4.5.1 30 s 内移动不足 5 cm 时开始自救 — 演示
+### RQ4.5.1 Start recovering when it moves less than 5 cm in 30 s — Demonstration
 
-- **通过标准**：故意把机器人挡住，4 次中至少 3 次在 30 s 内开始自救（后退或原地转）。
-- **步骤**：给 Nav2 一个目标，出发后用纸箱前后挡住机器人（不要挡死，留出后退的空间），计时。
-- **证据**：视频加计时器；Nav2 日志里 progress checker 失败和 recovery 的时间戳。
+- **Pass criterion**: when the robot is deliberately blocked, it starts recovering (backing up or turning on the spot) within 30 s in at least 3 of 4 attempts.
+- **Steps**: give Nav2 a goal; after it starts, block the robot front and back with cardboard boxes (not completely: leave room to back up) and time it.
+- **Evidence**: video with a timer; timestamps of the progress checker failure and recovery in the Nav2 log.
 
-## 结果记录表（每次测试复制一份）
+## Results table (copy one per test)
 
-| RQ | 日期 | Git 提交 | 次数 | 通过次数 | 测量值 / 备注 | 证据文件 | 状态 |
+| RQ | Date | Git commit | Attempts | Passes | Measurements / notes | Evidence file | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | RQ1.1 | | | 1 | | | | ⚪ |
-| RQ1.1.1 | | | 1 | | 宽 ___ mm | | ⚪ |
+| RQ1.1.1 | | | 1 | | width ___ mm | | ⚪ |
 | RQ1.2 | | | 10 | | | | ⚪ |
 | RQ1.2.1 | | | 10 | | | | ⚪ |
 | RQ1.3 | | | 5 | | | | ⚪ |
@@ -141,18 +141,18 @@ ros2 bag record -o rq_<编号>_<日期> /map /scan_filtered /tf /tf_static /cmd_
 | RQ4.1 | | | 2 | | | | ⚪ |
 | RQ4.1.1 | | | 1 | | | | ⚪ |
 | RQ4.2 | | | 1 | | | | ⚪ |
-| RQ4.2.1 | | | 3 个间隙 | | 间隙 ___ mm | | ⚪ |
+| RQ4.2.1 | | | 3 gaps | | gap ___ mm | | ⚪ |
 | RQ4.2.2 | | | 3 | | | | ⚪ |
 | RQ4.3 | | | 1 | | | | ⚪ |
-| RQ4.3.1 | | | 见 RQ3.9 | | | | ⚪ |
+| RQ4.3.1 | | | see RQ3.9 | | | | ⚪ |
 | RQ4.4 | | | 1 | | | | ⚪ |
 | RQ4.4.1 | | | 1 | | | | ⚪ |
 | RQ4.4.2 | | | 1 | | | | ⚪ |
 | RQ4.5 | | | 4 | | | | ⚪ |
 | RQ4.5.1 | | | 4 | | | | ⚪ |
 
-## 已知风险（可能导致黄灯或红灯）
+## Known risks (may lead to amber or red)
 
-- **RQ1.2 / RQ1.2.1 / RQ1.3.1 按现在的机械臂位置做不到**：机械臂装在车体中心，车头离中心 0.21 m，加上 2 cm 的避让余量和展台半宽（假设 0.15 m），积木离机械臂底座至少约 0.38 m，超过 250 mm，也超过 myCobot 280 mm 的臂展。perception bridge 会因此报 "No parking pose within 250 mm"，不上报积木。需要和 HW Design、机械臂组一起决定：把机械臂前移，或者确认展台尺寸。
-- **展台可能低于雷达扫描平面**：stakeholder 说展台高度和车底盘差不多。如果雷达装在更高处，Nav2 看不到展台，去别处的路上可能撞上（RQ4.2）。转换节点算停车位置时已经避开了目标展台，但其他展台仍然有风险。需要实测，必要时把展台位置作为虚拟障碍物加到 costmap 里。
-- **场地边界**：实际场地用墙（雷达扫不到网）。第一次测试时，在 RViz 里确认四周的墙在地图上连成一圈黑线；如果墙太矮或有缝，雷达会看到墙外，需要设置 `bounds`。
+- **RQ1.2 / RQ1.2.1 / RQ1.3.1 are not achievable with the arm where it is now**: the arm is mounted at the centre of the robot, the front is 0.21 m from the centre; adding the 2 cm clearance and the podium half-width (assumed 0.15 m), the block is at least about 0.38 m from the arm base, more than 250 mm and more than the myCobot's 280 mm reach. The perception bridge then logs "No parking pose within 250 mm" and does not report the block. Decide together with HW Design and the arm team: move the arm forward, or confirm the podium size.
+- **Podiums may be lower than the lidar's scan plane**: the stakeholder said the podiums are about as high as the robot base. If the lidar is mounted higher, Nav2 cannot see the podiums and may hit one on the way elsewhere (RQ4.2). The parking-pose computation already avoids the target podium, but other podiums are still a risk. Measure it, and if needed add the podium positions to the costmap as virtual obstacles.
+- **Arena boundary**: the real arena uses walls (the lidar cannot see nets). In the first test, check in RViz that the surrounding walls form a closed black line in the map; if the walls are too low or have gaps, the lidar sees beyond them and `bounds` must be set.

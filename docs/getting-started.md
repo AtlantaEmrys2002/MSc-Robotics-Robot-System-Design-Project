@@ -1,8 +1,8 @@
-# 起步说明（SLAM + Nav2，ROS 2 Jazzy）
+# Getting started (SLAM + Nav2, ROS 2 Jazzy)
 
-机器人不预先加载地图（RQ4.1）：slam_toolbox 边走边建图，Nav2 在实时地图上规划和避障。
+The robot does not load a map in advance (RQ4.1): slam_toolbox builds the map while driving, and Nav2 plans and avoids obstacles on the live map.
 
-## 1. 确认环境
+## 1. Check the environment
 
 ```bash
 echo "$ROS_DISTRO"        # jazzy
@@ -10,9 +10,9 @@ lsb_release -d            # Ubuntu 24.04
 ros2 topic list -t
 ```
 
-按 [interfaces.md](interfaces.md) 的核对命令检查话题、TF 和雷达，结果填进表里。
+Check the topics, TF and lidar with the commands in [interfaces.md](interfaces.md) and fill the results into its table.
 
-## 2. 安装依赖并构建
+## 2. Install dependencies and build
 
 ```bash
 sudo apt update
@@ -21,68 +21,68 @@ sudo apt install ros-jazzy-navigation2 ros-jazzy-nav2-bringup \
 git clone https://github.com/Shine574269/leo-rover-navigation.git
 cd leo-rover-navigation
 source /opt/ros/jazzy/setup.bash
-rosdep install --from-paths src --ignore-src -r -y   # 也会装 explore_lite 需要的 nav2_costmap_2d、map_msgs 等
+rosdep install --from-paths src --ignore-src -r -y   # also installs nav2_costmap_2d, map_msgs etc. for explore_lite
 colcon build --symlink-install
 source install/setup.bash
 ros2 launch leo_rover_navigation navigation.launch.py --show-args
 ```
 
-## 3. 先启动机器人和雷达
+## 3. Start the robot and the lidar first
 
-在 NUC 上（与 Leo Rover 同一 ROS domain）：
+On the NUC (same ROS domain as the Leo Rover):
 
 ```bash
-ros2 launch rplidar_ros rplidar_a2m12_launch.py   # 课程文档用 view_ 版本，会同时开 RViz
+ros2 launch rplidar_ros rplidar_a2m12_launch.py   # the course docs use the view_ version, which also opens RViz
 ```
 
-检查 `ros2 run tf2_ros tf2_echo odom base_footprint` 有输出。如果没有，导航启动时加 `ekf:=true`：robot_localization 融合轮速里程计和 IMU，发布这段 TF（见 `config/ekf.yaml`）。如果已经有输出，不要开 EKF，否则会有两个发布者。
+Check that `ros2 run tf2_ros tf2_echo odom base_footprint` prints a transform. If it does not, start navigation with `ekf:=true`: robot_localization fuses the wheel odometry and the IMU and publishes this TF (see `config/ekf.yaml`). If it already prints a transform, do not enable the EKF, otherwise there are two publishers.
 
-## 4. 启动 SLAM + 导航
+## 4. Start SLAM + navigation
 
-URDF 里还没有雷达时，用测量值临时发布雷达 TF：
+While the URDF has no lidar yet, publish the lidar TF from measured values:
 
 ```bash
 ros2 launch leo_rover_navigation navigation.launch.py \
   publish_lidar_tf:=true lidar_x:=0.0 lidar_y:=0.0 lidar_z:=0.2 lidar_yaw:=0.0
 ```
 
-常用参数：
+Common arguments:
 
-| 参数 | 默认 | 说明 |
+| Argument | Default | Notes |
 | --- | --- | --- |
-| `slam` | `true` | 自己测试时用 `true`；联调和最终展示由 Omer 启动 SLAM，这里必须设为 `false` |
-| `autostart` | `false` | 核对完 TF、扫描、外廓后，在 RViz Nav2 面板点 Startup，或改为 `true` |
-| `use_laser_filter` | `true` | `/scan` → `/scan_filtered`，去掉车身上的点 |
-| `params_file` | 包内 `config/nav2_params.yaml` | 换参数文件时用绝对路径 |
-| `use_sim_time` | `false` | 仿真时设为 `true`，并且要有 `/clock` |
-| `ekf` | `false` | 只在 LeoOS 没有发布 odom → base_footprint 时设为 `true`；Nav2 随之改读 `/odometry/filtered` |
+| `slam` | `true` | `true` for your own tests; for integration and the final demo Omer starts SLAM, so this must be `false` |
+| `autostart` | `false` | After checking TF, scan and outline, press Startup in the RViz Nav2 panel, or set it to `true` |
+| `use_laser_filter` | `true` | `/scan` → `/scan_filtered`, removes points on the robot body |
+| `params_file` | `config/nav2_params.yaml` in the package | Use an absolute path for another parameter file |
+| `use_sim_time` | `false` | `true` in simulation; needs `/clock` |
+| `ekf` | `false` | Set to `true` only if LeoOS does not publish odom → base_footprint; Nav2 then reads `/odometry/filtered` |
 
-启动 RViz：
+Start RViz:
 
 ```bash
 ros2 launch nav2_bringup rviz_launch.py
 ```
 
-不需要 2D Pose Estimate：SLAM 的地图原点就是启动时机器人所在的位置，也就是任务起点（RQ4.4）。
+No 2D Pose Estimate is needed: the SLAM map origin is where the robot was at start-up, which is the mission start (RQ4.4).
 
-## 5. 第一次测试的顺序
+## 5. Order of the first tests
 
-1. 不开导航，只看 `/scan_filtered`：车身上不应有点，周围障碍都在。
-2. 手动推车或低速遥控，看 `/map` 是否正常增长、不重影。
-3. 激活 Nav2，在空旷处用 Nav2 Goal 给 1 m 以内的目标。
-4. 依次测试需求对应的场景，并记录结果：
-   - 比车宽 100 mm 的间隙能否无接触通过（RQ4.2.1）
-   - 在路径上放一个箱子，看它是否停车或绕开（RQ4.2.2）
-   - 把车挡住，看 30 秒后是否开始自救（RQ4.5.1）
-   - 到点误差是否 ≤ 80 mm（RQ1.2.1 / RQ1.3.1 的前提）
+1. Without navigation, look at `/scan_filtered`: no points on the robot body, all surrounding obstacles present.
+2. Push the robot by hand or drive it slowly by remote control and check that `/map` grows normally without ghosting.
+3. Activate Nav2 and give a Nav2 Goal within 1 m in open space.
+4. Test the scenarios for each requirement and record the results:
+   - Can it pass a gap 100 mm wider than the robot without contact (RQ4.2.1)?
+   - Put a box on the path: does it stop or go around (RQ4.2.2)?
+   - Block the robot: does it start recovering after 30 s (RQ4.5.1)?
+   - Is the goal error ≤ 80 mm (prerequisite for RQ1.2.1 / RQ1.3.1)?
 
-每次测试都记下当时的 Git 提交，以及改过的参数。
+For every test, note the Git commit and any parameters you changed.
 
-## 6. 不装 ROS 也能做的检查
+## 6. Checks without ROS
 
 ```bash
 pip install pyyaml
 PYTHONPATH=src/leo_task_scheduler python3 -m unittest discover -s tests -v
 ```
 
-这些测试只检查参数和需求是否一致（例如卡住阈值、最小测距、外廓宽度），不代表导航能在实车上运行。
+These tests only check that the parameters agree with the requirements (e.g. stuck threshold, minimum range, outline width); they do not show that navigation works on the real robot.

@@ -1,96 +1,97 @@
-# 搜索积木：explore_lite + 摄像头覆盖（RQ4.1.1）
+# Searching for blocks: explore_lite + camera coverage (RQ4.1.1)
 
-## 现在用的是什么
+## What is used now
 
-探索默认使用 **explore_lite**，来自 [m-explore-ros2](https://github.com/robo-friends/m-explore-ros2)。这是 ROS 里用得最广的 frontier 探索包（ROS 1 版 m-explore 的 ROS 2 移植，BSD 许可证，CI 在 Humble 和 Jazzy 上编译）。代码复制在 `src/third_party/m_explore_ros2`，`git pull` 之后可以和我们自己的包一起编译。
+Exploration uses **explore_lite** by default, from [m-explore-ros2](https://github.com/robo-friends/m-explore-ros2). It is the most widely used frontier exploration package in ROS (the ROS 2 port of ROS 1 m-explore, BSD licence, CI builds on Humble and Jazzy). The code is copied into `src/third_party/m_explore_ros2`, so after `git pull` it builds together with our own packages.
 
-我们自己只写了前面的**覆盖门控节点** `explore_coverage`（`coverage_gate.py`、`coverage_gate_node.py`）。它负责两件事：一是把摄像头覆盖的信息告诉 explore_lite，二是在调度器和 explore_lite 之间转发暂停和恢复。
+We only wrote the **coverage gate node** `explore_coverage` in front of it (`coverage_gate.py`, `coverage_gate_node.py`). It does two things: it tells explore_lite what the camera has covered, and it relays pause and resume between the scheduler and explore_lite.
 
 ```mermaid
 flowchart LR
-    SLAM[/map<br/>slam_toolbox/] --> G[explore_coverage<br/>覆盖门控]
+    SLAM[/map<br/>slam_toolbox/] --> G[explore_coverage<br/>coverage gate]
     TF[TF map→base_footprint] --> G
-    S[调度器] -- /explore/resume --> G
+    S[scheduler] -- /explore/resume --> G
     G -- /explore/coverage_map --> E[explore_lite]
     G -- /explore_lite/resume --> E
     E -- /explore/status --> G
     E -- NavigateToPose --> N[Nav2]
-    G -. finish_input（只在 repeat_search: false） .-> S
+    G -. finish_input (only with repeat_search: false) .-> S
 ```
 
-旧的 Python 探索器还保留着，启动时加 `explorer:=legacy` 就能切回去。
+The old Python explorer is still available: start with `explorer:=legacy` to switch back.
 
-## 为什么不能直接把 /map 给 explore_lite
+## Why /map cannot be given to explore_lite directly
 
-explore_lite 会一直开向"已知区域和未知区域的交界"（frontier），直到地图上没有未知区域为止。但我们要找的是**积木**，积木是靠摄像头认出来的：
+explore_lite keeps driving to the border between known and unknown space (a frontier) until the map has no unknown space left. But we are looking for **blocks**, and blocks are recognised by the camera:
 
-- RPLIDAR A2M12 能测到 12 m，站在起点附近就能把大半个场地建出来；
-- 摄像头只能在几米内认出积木，而且只看前方。
+- The RPLIDAR A2M12 measures up to 12 m, so standing near the start it already maps most of the arena;
+- The camera recognises blocks only within a few metres, and only in front of the robot.
 
-离线测试在同一个模拟场地里比较了两种做法（摄像头朝前，视角 80°，雷达 12 m）：
+The offline tests compare both approaches in the same mock arena (camera facing forward, 80° field of view, 12 m lidar):
 
-| 给 explore_lite 的地图 | 结果 |
+| Map given to explore_lite | Result |
 | --- | --- |
-| 普通 SLAM 地图 `/map` | 雷达扫完就判定"探索完毕"，**没找齐三块** |
-| 覆盖门控的地图 `/explore/coverage_map` | 3 块全部送达 |
+| Plain SLAM map `/map` | Declares "exploration complete" once the lidar has scanned everything; **not all three blocks found** |
+| Coverage gate map `/explore/coverage_map` | All 3 blocks delivered |
 
-（`tests/test_explore_lite.py`；旧探索器的同类测试在 `tests/test_mock_mission.py`。）
+(`tests/test_explore_lite.py`; the matching tests for the legacy explorer are in `tests/test_mock_mission.py`.)
 
-## 覆盖门控做了什么
+## What the coverage gate does
 
-1. **摄像头覆盖地图**：按机器人的位置和朝向，在摄像头视角（`camera_fov_deg`）和距离（`camera_range_m`）内做射线投射，碰到障碍物就停，记下"摄像头看过的格子"（`coverage.py`）。发给 explore_lite 的地图里，**雷达知道是空地、但摄像头还没看过**的格子标成未知。explore_lite 照常找 frontier，结果就是开去摄像头还没看过的地方。
-2. **场地边界（可选）**：场地的大小和地图事先都不知道，所以默认**不设** `bounds`，完全靠雷达和 SLAM 扫到四周的**墙**来确定边界（2026-11-11 确认：实际场地四周用墙，不用网，因为雷达扫不到网；A3/A23：雷达能检测到障碍物）。模拟和离线测试也都不设边界。要注意两点：墙要比雷达扫描平面高，墙之间不能有雷达能穿过去的缝；否则雷达会看到墙外的实验室空间，explore_lite 可能想往外探索。`bounds` 参数保留作后备，填了以后，范围以外的格子会标成障碍。
-3. **启动前不动**：explore_lite 一收到地图就开始探索。所以门控在调度器第一次要求探索之前不发地图，机器人在 `start` 之前不会动。
-4. **暂停和恢复只在变化时转发**：explore_lite 暂停时会取消 Nav2 上**所有**目标，所以门控绝不重复发送暂停，避免把调度器自己的导航目标取消掉。调度器发出暂停后，还会等 `explore_pause_settle_sec` 再发自己的目标。
-5. **搜完以后（RQ4.4.1）**：默认 `repeat_search: false`。explore_lite 报告 `exploration_complete`，说明能到的地方摄像头都看过了，门控就调用 `/task_scheduler/finish_input`，调度器停止搜索、返回起点（RQ4.4.1）。设为 `true` 时，门控会清空摄像头覆盖记录、重新发地图，1.5 s 后让 explore_lite 再搜一遍，一直搜到 20 分钟时限，日志里会显示 "Search pass N complete; searching again"。两种模式下，如果刚开始不到 `min_pass_sec` 就报告完成（比如地图还没准备好），都不算数，直接重试，连续 3 次才认为真的搜完了。
+1. **Camera coverage map**: from the robot's pose, it ray-casts within the camera's field of view (`camera_fov_deg`) and range (`camera_range_m`), stopping at obstacles, and records the cells the camera has seen (`coverage.py`). In the map sent to explore_lite, cells that **the lidar knows are free but the camera has not seen yet** are marked unknown. explore_lite finds frontiers as usual, and so drives to places the camera has not looked at yet.
+2. **Arena bounds (optional)**: the arena size and map are not known in advance, so by default `bounds` is **not set**; the boundary comes only from the **walls** around the arena scanned by the lidar and SLAM (confirmed 2026-11-11: the real arena uses walls, not nets, because the lidar cannot see nets; A3/A23: the lidar can detect obstacles). The mock and offline tests do not set bounds either. Two things to watch: the walls must be higher than the lidar's scan plane, and there must be no gaps the lidar can see through; otherwise the lidar sees the lab outside and explore_lite may try to explore it. The `bounds` parameter is kept as a fallback: when set, cells outside it are marked as obstacles.
+3. **No motion before start**: explore_lite starts exploring as soon as it receives a map. So the gate sends no map until the scheduler first asks for exploration, and the robot does not move before `start`.
+4. **Pause and resume are relayed only when they change**: when explore_lite pauses, it cancels **all** goals on Nav2, so the gate never repeats a pause, to avoid cancelling the scheduler's own navigation goal. After asking for a pause, the scheduler also waits `explore_pause_settle_sec` before sending its own goal.
+5. **When the search is done (RQ4.4.1)**: the default is `repeat_search: false`. When explore_lite reports `exploration_complete`, the camera has seen every reachable place; the gate then calls `/task_scheduler/finish_input`, and the scheduler stops searching and returns to the start (RQ4.4.1). With `true`, the gate clears the camera coverage, resends the map and after 1.5 s lets explore_lite search again, until the 20-minute limit; the log shows "Search pass N complete; searching again". In both modes, a completion reported less than `min_pass_sec` after a (re)start (for example while the map is not ready) does not count and is retried; only 3 in a row count as a real end of the search.
 
-## 对 explore_lite 的改动（`LEO PATCH`）
+## Changes to explore_lite (`LEO PATCH`)
 
-详细说明见 `src/third_party/m_explore_ros2/UPSTREAM.md`。改动很少，其余都是原版代码。
+See `src/third_party/m_explore_ros2/UPSTREAM.md` for details. The changes are small; everything else is the original code.
 
-| 改动 | 原因 |
+| Change | Reason |
 | --- | --- |
-| 新参数 `face_frontier`：目标朝向改为从机器人指向 frontier（原版固定朝向 yaw = 0） | 摄像头只看前方，到达时要朝着没看过的方向 |
-| **修复原版 bug**：frontier 的第一个格子没有计入中心点，中心点按 size/(size+1) 的比例被拉向地图原点。例如 6 m 外一段 15 格的 frontier，中心点会偏差约 0.4 m | 目标点偏离 frontier，有时会落进墙里 |
-| 单元测试改为可选编译（`-DEXPLORE_LITE_TESTS=ON`） | 实验室电脑经常缺 ament_lint 和 gtest 包，默认编译会失败 |
+| New parameter `face_frontier`: the goal heading points from the robot towards the frontier (the original always uses yaw = 0) | The camera only looks forward, so on arrival it should face the area not yet seen |
+| **Fixed an upstream bug**: the first cell of a frontier was not counted in its centroid, so the centroid was pulled towards the map origin by size/(size+1). For example, for a 15-cell frontier 6 m away the centroid was off by about 0.4 m | The goal was off the frontier and sometimes landed inside a wall |
+| Unit tests built only on request (`-DEXPLORE_LITE_TESTS=ON`) | Lab computers often lack the ament_lint and gtest packages, so the default build failed |
 
-## 参数（`src/leo_task_scheduler/config/explore_lite.yaml`）
+## Parameters (`src/leo_task_scheduler/config/explore_lite.yaml`)
 
-| 节点 | 参数 | 默认 | 说明 |
+| Node | Parameter | Default | Notes |
 | --- | --- | --- | --- |
-| explore_node | `costmap_topic` | `/explore/coverage_map` | **不要**改成 `/map`，原因见上文 |
-| explore_node | `potential_scale` / `gain_scale` | 3.0 / 1.0 | 代价 = 3 × 距离 − 1 × frontier 长度，近的、大的优先 |
-| explore_node | `min_frontier_size` | 0.3 m | 比这更短的 frontier 忽略。太大的话，小角落里的积木会被漏掉 |
-| explore_node | `progress_timeout` | 30 s | 30 s 没有靠近目标，就把这个 frontier 拉黑 |
-| explore_node | `planner_frequency` | 0.33 Hz | 每 3 s 重新挑一次最好的 frontier |
-| explore_node | `return_to_init` | false | 返回起点由调度器负责（RQ4.4.1） |
-| explore_node | `face_frontier` | true | 见上文的改动 |
-| explore_coverage | `camera_range_m` | 2.0 | **待和 Millicent 确认**：能可靠认出积木的距离 |
-| explore_coverage | `camera_fov_deg` | 80 | **待确认**：检测用摄像头的水平视角 |
-| explore_coverage | `bounds` | 不启用 | 场地范围 `[x_min, x_max, y_min, y_max]`（地图坐标，原点是起点），**建议实测场地后设置** |
-| explore_coverage | `repeat_search` | false | 见上文（RQ4.4.1） |
+| explore_node | `costmap_topic` | `/explore/coverage_map` | Do **not** change it to `/map`, see above |
+| explore_node | `potential_scale` / `gain_scale` | 3.0 / 1.0 | Cost = 3 × distance − 1 × frontier length; near and large frontiers first |
+| explore_node | `min_frontier_size` | 0.3 m | Shorter frontiers are ignored. Too large and blocks in small corners are missed |
+| explore_node | `progress_timeout` | 30 s | If the robot gets no closer to the goal within 30 s, the frontier is blacklisted |
+| explore_node | `planner_frequency` | 0.33 Hz | Picks the best frontier again every 3 s |
+| explore_node | `return_to_init` | false | Returning to the start is the scheduler's job (RQ4.4.1) |
+| explore_node | `face_frontier` | true | See the changes above |
+| explore_coverage | `camera_range_m` | 2.0 | **To confirm with Millicent**: distance at which blocks are reliably recognised |
+| explore_coverage | `camera_fov_deg` | 80 | **To confirm**: horizontal field of view of the detection camera |
+| explore_coverage | `bounds` | off | Arena box `[x_min, x_max, y_min, y_max]` (map frame, origin at the start); **set it once the arena is measured** |
+| explore_coverage | `repeat_search` | false | See above (RQ4.4.1) |
 
-## 运行时怎么看
+## Watching it run
 
 ```bash
-ros2 topic echo /explore_coverage/status   # 第几遍、覆盖比例、explore_lite 状态
-ros2 topic echo /explore/status            # explore_lite 自己的状态
+ros2 topic echo /explore_coverage/status   # pass number, coverage fraction, explore_lite status
+ros2 topic echo /explore/status            # explore_lite's own status
 ```
 
-在 RViz 里：`/explore_coverage/markers` 显示摄像头看过的区域（绿色）；`/explore/frontiers` 显示 explore_lite 找到的 frontier（蓝点），每段中心有一个带编号的小球：`#1 GOAL`（绿）是当前目标，`#2`、`#3`… 按优先级排序，括号里是代价，红色 `X` 是被拉黑的；探索暂停或结束时这些标记会清空；`/explore/coverage_map` 是发给 explore_lite 的地图。
+In RViz: `/explore_coverage/markers` shows the area the camera has seen (green); `/explore/frontiers` shows the frontiers found by explore_lite (blue dots), with a numbered sphere at the centre of each: `#1 GOAL` (green) is the current goal, `#2`, `#3`… follow by priority with the cost in brackets, and a red `X` is blacklisted; these markers are cleared when exploration pauses or ends; `/explore/coverage_map` is the map sent to explore_lite.
 
-## 验证情况
+## Verification
 
-- **离线**：explore_lite 的选点算法按原样移植成 Python 模型（`tests/explore_lite_model.py`，只用于测试），用它跑完整任务：
-  - 三块全部送达；
-  - 只用雷达地图会漏积木；
-  - 有一块积木被围住、到不了时，会一直重复搜索，直到时限；
-  - 中心点 bug 的复现和修复。
-- **ROS 2 Jazzy**：GitHub Actions 在 `ros:jazzy-ros-base` 容器里编译 explore_lite 和我们的包，启动模拟任务，并要求最终状态是 `COMPLETED / all_delivered`（`.github/workflows/ros-jazzy.yml`，`ci/e2e_mock_mission.py`）。新旧两种探索器各跑一次。
-- **实车**：还没有测试。
+- **Offline**: explore_lite's goal selection is ported as-is into a Python model (`tests/explore_lite_model.py`, tests only), used to run full missions:
+  - all three blocks delivered;
+  - the lidar map alone misses blocks;
+  - with one block walled in and unreachable, the search repeats until the time limit;
+  - the centroid bug reproduced and fixed.
+- **ROS 2 Jazzy**: GitHub Actions builds explore_lite and our packages in a `ros:jazzy-ros-base` container, starts the mock mission and requires the final state `COMPLETED / all_delivered` (`.github/workflows/ros-jazzy.yml`, `ci/e2e_mock_mission.py`). Both the new and the legacy explorer are run.
+- **Real robot**: not tested yet.
 
-## 限制
+## Limitations
 
-- 覆盖记录假设摄像头装在车头朝前，并且视线和雷达平面一样会被障碍物挡住；低矮物体后面的积木可能被误判为"看过"。
-- explore_lite 的黑名单在多遍搜索之间不会清空：已经证明到不了的 frontier，第二遍也不会再去。
-- 模拟的 Nav2 是假的（A* 加直线运动）。在真车上，Nav2 对 frontier 目标的规划和恢复行为还需要实测。
+- The coverage assumes a forward-facing camera at the front whose view is blocked by obstacles like the lidar plane; blocks behind low objects may be wrongly counted as "seen".
+- Only free cells need to be seen. The obstacle cells a block sits on (podium) do not, so a block near a wall can be missed if the robot only ever sees it at the edge of the field of view (seen in the L-shaped mock arena).
+- explore_lite's blacklist is not cleared between search passes: a frontier already shown to be unreachable is not visited again in the next pass.
+- The mock Nav2 is fake (A* plus straight-line motion). On the real robot, Nav2's planning and recovery for frontier goals still have to be tested.
