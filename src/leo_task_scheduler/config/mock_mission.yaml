@@ -1,0 +1,67 @@
+# Parameters for launch/mock_mission.launch.py (mock world, no robot).
+task_scheduler:
+  ros__parameters:
+    expected_targets: 3
+    exploration_enabled: true
+    explore_pause_settle_sec: 0.5
+    bin_wait_timeout_sec: 60.0
+    target_max_age_sec: 30.0
+    shutdown_on_complete: true     # safe here: mock_world only logs the shutdown
+    mission_time_limit_sec: 1200.0 # C2: 20 min
+    manipulator_input_frame: base_footprint  # mock_world has no base_link
+explore_node:                    # explore_lite (explorer:=explore_lite, default)
+  ros__parameters:
+    robot_base_frame: base_footprint
+    costmap_topic: /explore/coverage_map
+    costmap_updates_topic: /explore/coverage_map_updates
+    visualize: true
+    planner_frequency: 0.5
+    progress_timeout: 30.0
+    potential_scale: 3.0
+    gain_scale: 1.0
+    orientation_scale: 0.0
+    min_frontier_size: 0.3
+    transform_tolerance: 0.3
+    return_to_init: false
+    face_frontier: true
+explore_coverage:                # camera-coverage gate in front of explore_lite
+  ros__parameters:
+    base_frame: base_footprint
+    robot_radius_m: 0.25
+    camera_range_m: 2.0
+    camera_fov_deg: 80.0
+    # no bounds: the arena size is not known in advance; the walls are found by the lidar
+    map_max_age_sec: 5.0
+    publish_period_sec: 0.5
+    marker_period_sec: 1.0
+frontier_explorer:               # legacy Python explorer (explorer:=legacy)
+  ros__parameters:
+    base_frame: base_footprint
+    robot_radius_m: 0.25
+    min_frontier_cells: 3          # mock map uses 10 cm cells
+    camera_range_m: 2.0
+    camera_fov_deg: 80.0
+    # no bounds: the arena size is not known in advance; the walls are found by the lidar
+    map_max_age_sec: 5.0
+    tick_period_sec: 0.5
+    marker_period_sec: 1.0         # RViz coverage/goal markers
+perception_bridge:
+  ros__parameters:
+    base_frame: base_footprint
+    default_frame: base_footprint  # mock_world has no base_link
+    min_hits: 2
+    arm_base_x_m: 0.30             # mock only: coarse 10 cm map needs a margin
+    podium_radius_m: 0.25
+    bin_radius_m: 0.25
+mock_world:
+  ros__parameters:
+    base_frame: base_footprint
+    lidar_range_m: 12.0
+    camera_range_m: 2.5
+    camera_fov_deg: 80.0
+    nav_speed_mps: 0.5             # fake Nav2 drives at this speed (A* path around walls)
+    nav_turn_rate_rps: 1.5
+nav_logger:
+  ros__parameters:
+    turn_threshold_deg: 30.0
+    csv_dir: ~/.ros/nav_log
