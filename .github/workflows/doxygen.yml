@@ -32,6 +32,7 @@ jobs:
           mkdir -p docs/doxygen
           doxygen Doxyfile 2> docs/doxygen/doxygen-warnings.log
           echo "Doxygen warnings: $(grep -c . docs/doxygen/doxygen-warnings.log || true)"
+          cat docs/doxygen/doxygen-warnings.log
           cp docs/doxygen/doxygen-warnings.log docs/doxygen/html/
           test -f docs/doxygen/html/index.html
       - name: Upload HTML (download from the run's Artifacts)
