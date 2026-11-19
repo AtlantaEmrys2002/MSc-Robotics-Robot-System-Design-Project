@@ -73,6 +73,7 @@ While a block is being delivered, vision may already have seen and submitted the
 ## Try the logic without ROS or Gazebo
 
 ```bash
+cd <team-repo>/ws_main/src/navigation_and_tasks
 PYTHONPATH=src/leo_task_scheduler python3 -m leo_task_scheduler.dry_run              # full mission
 PYTHONPATH=src/leo_task_scheduler python3 -m leo_task_scheduler.dry_run --missing    # only two blocks found
 PYTHONPATH=src/leo_task_scheduler python3 -m leo_task_scheduler.dry_run --fail pick  # grasp fails
@@ -143,9 +144,10 @@ Without a robot, run the full mission in the mock world, see [mock-mission.md](m
 Starting the scheduler on its own:
 
 ```bash
+cd <team-repo>/ws_main
 source /opt/ros/jazzy/setup.bash
-rosdep install --from-paths src --ignore-src -r -y
-colcon build --symlink-install
+rosdep install --from-paths src/navigation_and_tasks/src --ignore-src -r -y
+colcon build --symlink-install --base-paths src/navigation_and_tasks
 source install/setup.bash
 ros2 run leo_task_scheduler scheduler --ros-args \
   --params-file /absolute/path/to/scheduler.yaml

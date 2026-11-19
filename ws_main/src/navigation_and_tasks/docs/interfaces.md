@@ -14,7 +14,7 @@ The "Confirmed" entries are based on the course documentation (UoM Leo Rover doc
 | Base frame | `base_footprint` (Leo URDF: base_footprint → base_link) | To be checked |
 | Lidar | RPLIDAR A2M12, `view_rplidar_a2m12_launch.py` from `rplidar_ros`; topic `/scan`, frame `laser` | Model confirmed; frame_id to be checked |
 | base_link → laser TF | Mounting position not decided | **Elkiya (HW)**: until the URDF includes the lidar, publish it temporarily with `publish_lidar_tf:=true` and the `lidar_*` arguments |
-| Filtered scan | `/scan_filtered` (laser_filters, removes points on the robot body) | `laser_filter.yaml` in this repository |
+| Filtered scan | `/scan_filtered` (laser_filters, removes points on the robot body) | `laser_filter.yaml` in `leo_rover_navigation` |
 | Map and map → odom | slam_toolbox online mapping, publishes `/map` and map → odom | For the final demo **Omer** starts it; navigation uses `slam:=false`. During drafting everyone may use their own SLAM (see below) |
 | Outline, speed, acceleration | about 425 × 448 mm (including the arm's driving pose); linear speed ≤ 0.3 m/s, angular speed ≤ 1.2 rad/s, linear acceleration ≤ 1.0 m/s² | Outline **to be measured** (RQ1.1.1); speeds set in `nav2_params.yaml` |
 | Localisation owner | slam_toolbox maps and localises (no AMCL) | **Omer** |
@@ -44,7 +44,7 @@ Each TF can have only one publisher. This design has no AMCL: map → odom is pu
 
 | Stage | SLAM | Navigation launch |
 | --- | --- | --- |
-| Drafting / own tests | Everyone starts their own slam_toolbox | `slam:=true` (default), with `slam_toolbox_params.yaml` from this repository |
+| Drafting / own tests | Everyone starts their own slam_toolbox | `slam:=true` (default), with `slam_toolbox_params.yaml` from `leo_rover_navigation` |
 | Integration, final demo | **Omer** starts it; his parameters are the reference | `slam:=false` |
 
 Only one slam_toolbox may run on the robot, otherwise there are two map → odom publishers. Align the parameters before integration.

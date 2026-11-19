@@ -86,7 +86,7 @@ In RViz: `/explore_coverage/markers` shows the area the camera has seen (green);
   - the lidar map alone misses blocks;
   - with one block walled in and unreachable, the search repeats until the time limit;
   - the centroid bug reproduced and fixed.
-- **ROS 2 Jazzy**: GitHub Actions builds explore_lite and our packages in a `ros:jazzy-ros-base` container, starts the mock mission and requires the final state `COMPLETED / all_delivered` (`.github/workflows/ros-jazzy.yml`, `ci/e2e_mock_mission.py`). Both the new and the legacy explorer are run.
+- **ROS 2 Jazzy**: GitHub Actions builds explore_lite and our packages in a `ros:jazzy-ros-base` container, starts the mock mission and requires the final state `COMPLETED / all_delivered` (`navigation-ros-jazzy.yml` at the team repository root, `ci/e2e_mock_mission.py`). Pushes run the explore_lite variant; a manual run also covers the legacy explorer, the still camera and the irregular arena.
 - **Real robot**: not tested yet.
 
 ## Limitations

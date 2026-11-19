@@ -7,6 +7,7 @@ The mock world `mock_world` replaces the real modules with a fake SLAM map, TF, 
 ## Without ROS: offline end-to-end tests
 
 ```bash
+cd <team-repo>/ws_main/src/navigation_and_tasks
 pip install pyyaml
 PYTHONPATH=src/leo_task_scheduler python3 -m unittest tests.test_mock_mission -v
 PYTHONPATH=src/leo_task_scheduler:tests python3 -m unittest tests.test_explore_lite -v   # explore_lite version
@@ -18,8 +19,9 @@ The tests run a full mission: explore an unknown arena → find the blocks (rand
 
 ```bash
 export ROS_DOMAIN_ID=77          # set in every terminal, keeps away from the real robot
+cd <team-repo>/ws_main
 source /opt/ros/jazzy/setup.bash
-colcon build --symlink-install && source install/setup.bash
+colcon build --symlink-install --base-paths src/navigation_and_tasks && source install/setup.bash
 ros2 launch leo_task_scheduler mock_mission.launch.py rviz:=true
 ```
 
@@ -28,7 +30,7 @@ ros2 launch leo_task_scheduler mock_mission.launch.py rviz:=true
 In another terminal:
 
 ```bash
-export ROS_DOMAIN_ID=77 && source install/setup.bash
+export ROS_DOMAIN_ID=77 && cd <team-repo>/ws_main && source install/setup.bash
 ros2 service call /task_scheduler/start std_srvs/srv/Trigger '{}'
 ros2 topic echo /task_scheduler/status         # scheduler status
 ros2 topic echo /explore_coverage/status       # exploration status (pass number, coverage fraction)

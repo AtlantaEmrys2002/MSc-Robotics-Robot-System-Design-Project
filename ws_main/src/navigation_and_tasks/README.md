@@ -2,6 +2,8 @@
 
 ROS 2 Jazzy / Ubuntu 24.04 group project: Leo Rover navigation and task scheduling for retrieving coloured objects.
 
+This folder is `ws_main/src/navigation_and_tasks` in the team repository [AtlantaEmrys2002/MSc-Robotics-Robot-System-Design-Project](https://github.com/AtlantaEmrys2002/MSc-Robotics-Robot-System-Design-Project) (lead: Mengxuan Shen). It was imported from [Shine574269/leo-rover-navigation](https://github.com/Shine574269/leo-rover-navigation) with its full commit history. Unless stated otherwise, paths in these docs are relative to this folder.
+
 ## Contents
 
 | Package | Purpose |
@@ -13,14 +15,15 @@ ROS 2 Jazzy / Ubuntu 24.04 group project: Leo Rover navigation and task scheduli
 
 The task scheduler is an independent Python state machine with a ROS 2 adapter. Vision recognises and submits targets; slam_toolbox builds the map online; Nav2 handles motion and obstacle avoidance; the arm performs the actual pick and place and confirms whether it is holding a block.
 
-**Status: builds on the lab ROS 2 Jazzy computer and runs the full mock mission (2026-11-06). Since exploration switched to explore_lite, GitHub Actions builds the packages and runs the full mock mission in a ROS 2 Jazzy container (2026-11-11); all offline tests pass. Not yet tested in Gazebo or on the real robot.**
+**Status: builds on the lab ROS 2 Jazzy computer and runs the full mock mission (2026-11-06). Since exploration switched to explore_lite, GitHub Actions builds the packages and runs the full mock mission in a ROS 2 Jazzy container (2026-11-11); all offline tests pass. In the team repository the workflows are `.github/workflows/navigation-*.yml` at the repository root (see [CI](#ci)). Not yet tested in Gazebo or on the real robot.**
 Navigation parameters are set for the Leo Rover (Jazzy, `/cmd_vel`, `/wheel_odom_with_covariance`) and the RPLIDAR A2M12. Values marked MEASURE (outline, lidar mounting position, etc.) still have to be measured. The block colours are chosen as red, green and blue, but the code does not depend on specific colours; block and bin positions are not preset and are reported by vision at run time.
 
 ## Try the scheduling logic without Gazebo
 
-From the repository root:
+From this folder:
 
 ```bash
+cd <team-repo>/ws_main/src/navigation_and_tasks
 pip install pyyaml
 PYTHONPATH=src/leo_task_scheduler python3 -m leo_task_scheduler.dry_run
 PYTHONPATH=src/leo_task_scheduler python3 -m unittest discover -s tests -v
@@ -57,20 +60,37 @@ These commands start no ROS and connect to no robot, so they work when the simul
 - [Mock mission (the whole flow without a robot)](docs/mock-mission.md)
 - [Parameters and requirements](config/README.md)
 - [Debug maps](maps/README.md)
-- [Code documentation (Doxygen, RQ8.2)](https://shine574269.github.io/leo-rover-navigation/): generated from the docstrings in the code and updated by the doxygen.yml GitHub Actions workflow after each push to main. To build locally: `sudo apt install doxygen graphviz && doxygen Doxyfile`, then open `docs/doxygen/html/index.html`
+- Code documentation (Doxygen, RQ8.2): generated from the docstrings in the code by the `Navigation – Doxygen` workflow; download the `navigation-doxygen-html` artifact from its latest run on the Actions tab. To build locally from this folder: `sudo apt install doxygen graphviz && doxygen Doxyfile`, then open `docs/doxygen/html/index.html`
 
 ## Course references
 
 - [Task 8: Mapping and Navigation](https://github.com/UoMMScRobotics/UOMDocumentationForLeoRover/blob/main/Task08_Mapping_and_Navigation/MappingAndNavigation.md)
 - Design Requirements Analysis Coursework v2.0: autonomously retrieve coloured objects and put them into the colour-matched storage bins at the start.
 
-This repository covers part of the system only and is not yet a complete autonomous pick-and-place system. The licence is still to be chosen by the team (TODO in package.xml).
+This folder covers navigation and task scheduling only, not the whole autonomous pick-and-place system. The licence is still to be chosen by the team (TODO in package.xml).
 
-## Updating the code
+## Building in ws_main
+
+Build from `ws_main`. `--base-paths src/navigation_and_tasks` builds only these packages, so the build does not depend on the other packages in `ws_main` (`main_bringup` needs `leo_description`, which is not in the repository yet). Once the whole of `ws_main` builds, the option can be dropped.
 
 ```bash
-cd ~/leo_ws/leo-rover-navigation
-git pull
-rm -rf build install log
-colcon build --symlink-install
+cd <team-repo>/ws_main            # your clone of AtlantaEmrys2002/MSc-Robotics-Robot-System-Design-Project
+source /opt/ros/jazzy/setup.bash
+rosdep install --from-paths src/navigation_and_tasks/src --ignore-src -r -y
+colcon build --symlink-install --base-paths src/navigation_and_tasks
+source install/setup.bash
 ```
+
+After `git pull`, rebuild the same way; if the build behaves oddly, delete `ws_main/build`, `ws_main/install` and `ws_main/log` first.
+
+## CI
+
+GitHub only runs workflows from `.github/workflows` at the repository root, so the navigation workflows live there and only run when something under `ws_main/src/navigation_and_tasks/` (or the workflows themselves) changes:
+
+| Workflow | What it does | When |
+| --- | --- | --- |
+| `navigation-tests.yml` (Navigation – tests) | Offline tests and syntax check, no ROS | Every push / pull request touching this folder |
+| `navigation-ros-jazzy.yml` (Navigation – ROS 2 Jazzy mock mission) | Builds the packages in a `ros:jazzy-ros-base` container and runs the full mock mission until `COMPLETED / all_delivered` | Push / pull request: one run (explore_lite, square arena). Run it by hand (Actions → Run workflow) for all four variants |
+| `navigation-doxygen.yml` (Navigation – Doxygen) | Builds the code documentation and uploads it as an artifact | Every push / pull request touching this folder |
+
+The full mock mission takes about 20 minutes per variant. The team repository is private, so Actions minutes are limited; that is why push and pull request only run one variant.

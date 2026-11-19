@@ -1,8 +1,23 @@
-name: Scheduler logic
-on: [push, pull_request]
+name: Navigation – tests
+
+# Offline checks of ws_main/src/navigation_and_tasks (no ROS needed).
+on:
+  push:
+    paths:
+      - 'ws_main/src/navigation_and_tasks/**'
+      - '.github/workflows/navigation-*.yml'
+  pull_request:
+    paths:
+      - 'ws_main/src/navigation_and_tasks/**'
+      - '.github/workflows/navigation-*.yml'
+  workflow_dispatch:
+
 jobs:
   python-checks:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ws_main/src/navigation_and_tasks
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
