@@ -55,6 +55,8 @@ setup(
     tests_require=['pytest'],
     entry_points={
         'console_scripts': [
+            'detected_obj_pose = main_bringup.detected_obj_pose:main',
+            'mission_sequencer = main_bringup.mission_sequencer:main',
         ],
     },
 )
