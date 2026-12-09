@@ -22,6 +22,7 @@ Paths below are relative to this repository. In the team repository the same fil
 | `leo_task_scheduler` | Mission scheduler, exploration (explore_lite + camera coverage gate), perception bridge, loggers, mock world; launch files `mission.launch.py`, `exploration_test.launch.py`, `mock_mission.launch.py` |
 | `leo_task_interfaces` | Team messages, services and the arm action |
 | `leo_mission_sim` | Gazebo world, simulated camera detector, fake arm, `sim_mission.launch.py` |
+| `leo_nav_tests` | Real-robot test scripts with PASS / FAIL results (`preflight`, `goal_test`, `recovery_test`, `explore_test`, `mission_test`), see [test-procedure.md](test-procedure.md) |
 | `third_party/m_explore_ros2` | explore_lite (frontier exploration), with small changes |
 
 ## Building

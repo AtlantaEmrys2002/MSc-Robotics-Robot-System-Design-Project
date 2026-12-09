@@ -12,6 +12,7 @@ ROS 2 Jazzy / Ubuntu 24.04 group project: Leo Rover navigation and task scheduli
 | `src/leo_task_scheduler` | Task scheduler (explore → fetch a block → bin of the same colour → stop and shut down after the third block; return to the start if not all blocks are found; 20-minute limit), exploration (explore_lite + camera coverage gate), perception bridge (detections → map coordinates → parking pose), mock world |
 | `src/leo_task_interfaces` | Shared team interfaces: detection messages, target submission service, bin registration service, arm action |
 | `src/leo_mission_sim` | Gazebo Sim (Harmonic) mission test: Leo Rover with lidar + RGB-D camera, arena with red / green / blue blocks and bins, simulation-only detector, fake arm and start; runs the real navigation and task stack, see [docs/simulation.md](docs/simulation.md) |
+| `src/leo_nav_tests` | Real-robot test scripts: pre-flight check, Nav2 goal accuracy, stuck recovery, exploration run, full mission; each prints PASS / FAIL and saves the results, see [docs/test-procedure.md](docs/test-procedure.md) |
 | `src/third_party/m_explore_ros2` | explore_lite from [m-explore-ros2](https://github.com/robo-friends/m-explore-ros2) (BSD), with small changes, see its UPSTREAM.md |
 
 The task scheduler is an independent Python state machine with a ROS 2 adapter. Vision recognises and submits targets; slam_toolbox builds the map online; Nav2 handles motion and obstacle avoidance; the arm performs the actual pick and place and confirms whether it is holding a block.
@@ -51,6 +52,7 @@ These commands start no ROS and connect to no robot, so they work when the simul
 
 ## Documentation
 
+- **[Navigation test quick start](docs/test-quickstart.md): SLAM, SLAM + navigation, + exploration, Gazebo, whole robot: commands and pass criteria on one page**
 - **[Testing and usage guide](docs/testing-and-usage.md): build, offline tests, mock mission, Gazebo, real robot (start here)**
 - [Real-robot test procedure](docs/test-procedure.md): checklist of tests T1–T14 in lab-session order, with steps, pass criteria and a results table
 - [Task scheduling, interfaces and launch](docs/task-scheduling.md)

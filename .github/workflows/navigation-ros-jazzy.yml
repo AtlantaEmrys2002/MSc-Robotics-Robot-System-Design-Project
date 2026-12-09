@@ -40,12 +40,12 @@ jobs:
           rosdep update --rosdistro jazzy
           # Only what the mission + mock need; rviz2 is optional (GUI).
           rosdep install -y -r --rosdistro jazzy --ignore-src \
-            --from-paths src/leo_task_interfaces src/leo_task_scheduler src/third_party \
+            --from-paths src/leo_task_interfaces src/leo_task_scheduler src/third_party src/leo_nav_tests \
             --skip-keys "rviz2"
       - name: colcon build
         run: |
           source /opt/ros/jazzy/setup.bash
-          colcon build --packages-up-to leo_task_scheduler explore_lite \
+          colcon build --packages-up-to leo_task_scheduler explore_lite leo_nav_tests \
             --event-handlers console_direct+
       - name: Mock mission end to end (${{ matrix.explorer }}, still camera ${{ matrix.still_camera }}, ${{ matrix.layout }})
         run: |
@@ -63,7 +63,21 @@ jobs:
           fi
           EXTRA=""; [ "${{ matrix.explorer }}" = legacy ] && EXTRA=--no-explore-lite
           RESULT=0
+          # Real-robot test scripts (leo_nav_tests) against the mock: pre-flight must run
+          # (the mock has no lidar, so its verdict is not checked), goal_test must pass
+          # (small goals, ending back at the start), mission_test records the mission.
+          ros2 run leo_nav_tests preflight --duration 2 --results nav_test_results > preflight.log 2>&1 || true
+          cat preflight.log
+          if grep -q Traceback preflight.log; then echo "preflight crashed"; RESULT=1; fi
+          ros2 run leo_nav_tests goal_test --yes --goals "0.3,0,0; 0,0,0" --xy-tol 0.1 \
+            --yaw-tol 0.2 --results nav_test_results || RESULT=$?
+          ros2 run leo_nav_tests mission_test --no-start --yes --timeout 1500 \
+            --results nav_test_results > mission_test.log 2>&1 &
+          MT=$!
           python3 ci/e2e_mock_mission.py --timeout 1500 $EXTRA || RESULT=$?
+          MT_RESULT=0; wait $MT || MT_RESULT=$?
+          echo "----- mission_test -----"; cat mission_test.log
+          [ $MT_RESULT -ne 0 ] && echo "mission_test FAILED" && RESULT=1
           kill -INT $LAUNCH || true
           sleep 3
           echo "nav_logger lines: $(grep -c '\[nav_logger\]: \(GOAL\|TURN\|STOP\)' launch.log)"

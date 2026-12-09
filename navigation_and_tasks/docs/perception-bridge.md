@@ -159,6 +159,26 @@ To confirm:
 - **Ask the stakeholder**: the podium size (`podium_radius_m`);
 - **Measure**: the outer size of the bins (`bin_radius_m`).
 
+### Camera (Intel RealSense D435, on the board in front of the arm base)
+
+Mounted on the perforated board directly in front of the arm base (confirmed 9 Dec 2026),
+lens bottom 1.2 cm above the board: lens centre about 0.304 m above the floor. The arm
+reaches over it.
+
+Official figures: colour 69 x 42 degrees, depth 87 x 58 degrees, minimum depth distance about
+0.28 m at full resolution, ideal range 0.3-3 m, 90 x 25 x 25 mm. Consequences:
+
+* Detection needs colour, so the usable field of view is 69 degrees wide
+  (`camera_fov_deg` in explore_lite.yaml / explorer.yaml) and 42 degrees high.
+* **No depth closer than about 0.28 m.** Parked at a bin or podium, the object is 0.1-0.25 m
+  from the lens, so the camera cannot measure it there: the position used for pick / place
+  comes from the last frames of the approach (see CHECKING_BIN in task-scheduling.md).
+* The lens is about 0.30 m above the floor and the bin opening at 0.205 m. Mounted level,
+  the lower edge of the colour image (21 degrees down) reaches the bin top only 0.25 m ahead
+  of the lens; tilted 20 degrees down, 0.11 m. A downward tilt of 15-20 degrees is recommended.
+* MEASURE the lens position and tilt once mounted and put them in the camera TF: without
+  the lidar, an error there goes straight into every bin and block position.
+
 ## Parameters
 
 See `src/leo_task_scheduler/config/perception_bridge.yaml`; everything marked MEASURE or CHECK needs confirming.

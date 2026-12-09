@@ -5,7 +5,7 @@
   Official Leo Rover description (leo_description) plus what the real robot carries:
     * RPLIDAR A2M12 on a mast in the middle (frame "laser", topic /scan), 360 deg, 0.2-12 m
     * RGB-D camera at the front (frames camera_link / camera_color_optical_frame, topics
-      /camera/image, /camera/depth_image, /camera/camera_info), 80 deg horizontal field of
+      /camera/image, /camera/depth_image, /camera/camera_info), 69 deg horizontal field of
       view like the coverage gate assumes (explore_lite.yaml camera_fov_deg)
     * a simple placeholder for the myCobot above the lidar (visual only)
   and the Gazebo plugins of the official Leo simulator (diff drive on /cmd_vel), without its
@@ -21,7 +21,8 @@
   MEASURED (9 Dec 2026): lidar centre 0.069 m ahead of base_link (0.058 m behind the body
   front, which is 0.088 m behind the tyre front; robot 0.43 m long), scan plane about 0.23 m above
   the floor. The arm is PLANNED above the body front (0.127 m ahead), on a plate over the
-  lidar. The camera pose is an estimate (MEASURE, Elkiya); keep all in line with the real URDF.
+  lidar. The camera (D435) is on the same board in front of the arm base; its fore-aft position
+  and tilt are estimates (MEASURE, Elkiya). Keep all in line with the real URDF.
 -->
 <robot xmlns:xacro="http://ros.org/wiki/xacro" name="leo_mission_sim">
 
@@ -86,7 +87,11 @@
   <joint name="rgbd_camera_joint" type="fixed">
     <parent link="base_link"/>
     <child link="camera_link"/>
-    <origin xyz="0.14 0 0.03" rpy="0 0.12 0"/>
+    <!-- Intel RealSense D435 on the board, directly in front of the arm base (9 Dec 2026):
+         lens centre 0.304 m above the floor (board top 0.279 m + 1.2 cm + half the 2.5 cm
+         body), mounted level on its bracket. Fore-aft position ESTIMATED: about 4 cm behind
+         the tyre front. MEASURE position and tilt once mounted. -->
+    <origin xyz="0.175 0 0.106" rpy="0 0 0"/>
   </joint>
   <link name="camera_color_optical_frame"/>
   <joint name="rgbd_camera_optical_joint" type="fixed">
@@ -174,10 +179,10 @@
       <always_on>1</always_on>
       <visualize>false</visualize>
       <camera>
-        <horizontal_fov>1.396</horizontal_fov>
+        <horizontal_fov>1.204</horizontal_fov>  <!-- 69 deg: D435 colour camera -->
         <image>
           <width>640</width>
-          <height>480</height>
+          <height>360</height>   <!-- 16:9: 69 x 42 deg like the D435 colour camera -->
           <format>R8G8B8</format>
         </image>
         <clip>
@@ -186,7 +191,7 @@
         </clip>
         <depth_camera>
           <clip>
-            <near>0.1</near>
+            <near>0.28</near>   <!-- D435: no depth closer than about 0.28 m -->
             <far>10.0</far>
           </clip>
         </depth_camera>
