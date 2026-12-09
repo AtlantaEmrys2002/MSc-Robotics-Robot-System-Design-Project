@@ -2,6 +2,7 @@
 task_scheduler:
   ros__parameters:
     expected_targets: 3
+    survey_bins_at_start: true      # look round at the start for the bins first
     exploration_enabled: true
     explore_pause_settle_sec: 0.5
     bin_wait_timeout_sec: 60.0
@@ -55,8 +56,8 @@ perception_bridge:
     bin_radius_m: 0.25
 mock_world:
   ros__parameters:
-    block_colours: random          # colours are not known in advance: new random set each run
-                                   # (fixed = orange / purple / yellow, for repeatable runs)
+    block_colours: rgb             # red / green / blue (team choice); random = new random set
+                                   # each run, fixed = orange / purple / yellow
     colour_seed: -1                # >= 0: repeat a run's colours (seed printed at start)
     base_frame: base_footprint
     lidar_range_m: 12.0

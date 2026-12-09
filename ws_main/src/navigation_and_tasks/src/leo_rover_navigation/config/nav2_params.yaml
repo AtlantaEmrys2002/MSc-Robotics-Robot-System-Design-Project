@@ -53,11 +53,14 @@ controller_server:
       required_movement_radius: 0.05
       movement_time_allowance: 30.0
     # CHANGED (RQ1.2.1, RQ1.3.1): tighter than the 0.25 m default so the block / bin stays
-    # within the manipulator's 250 mm working distance. Tune on the robot.
+    # within the manipulator's 250 mm working distance. The parking pose leaves the arm base
+    # 0.23-0.25 m from the object, so every cm the robot stops short is lost reach
+    # (0.08 m was too loose in Gazebo: the arm missed the bin). Tune on the robot: if Leo
+    # keeps creeping around the goal, raise it a little.
     general_goal_checker:
       stateful: True
       plugin: "nav2_controller::SimpleGoalChecker"
-      xy_goal_tolerance: 0.08
+      xy_goal_tolerance: 0.05
       yaw_goal_tolerance: 0.15
     FollowPath:
       plugin: "nav2_mppi_controller::MPPIController"
@@ -170,7 +173,19 @@ local_costmap:
       obstacle_layer:
         plugin: "nav2_costmap_2d::ObstacleLayer"
         enabled: True
-        observation_sources: scan
+        observation_sources: scan virtual
+        # Bins and podiums lower than the lidar plane (25.8 cm; the bins are 20.5 cm tall),
+        # located by the camera and published by perception_bridge. Marked again on every
+        # update, so the scan's clearing rays (which pass over them) do not remove them.
+        virtual:
+          topic: /perception_bridge/virtual_obstacles
+          data_type: "PointCloud2"
+          marking: True
+          clearing: False
+          min_obstacle_height: 0.0
+          max_obstacle_height: 2.0
+          obstacle_max_range: 1000.0                 # range is from the map origin here
+          obstacle_min_range: 0.0
         scan:
           topic: /scan_filtered                      # CHANGED: robot's own parts removed
           max_obstacle_height: 2.0
@@ -202,7 +217,19 @@ global_costmap:
       obstacle_layer:
         plugin: "nav2_costmap_2d::ObstacleLayer"
         enabled: True
-        observation_sources: scan
+        observation_sources: scan virtual
+        # Bins and podiums lower than the lidar plane (25.8 cm; the bins are 20.5 cm tall),
+        # located by the camera and published by perception_bridge. Marked again on every
+        # update, so the scan's clearing rays (which pass over them) do not remove them.
+        virtual:
+          topic: /perception_bridge/virtual_obstacles
+          data_type: "PointCloud2"
+          marking: True
+          clearing: False
+          min_obstacle_height: 0.0
+          max_obstacle_height: 2.0
+          obstacle_max_range: 1000.0                 # range is from the map origin here
+          obstacle_min_range: 0.0
         scan:
           topic: /scan_filtered                      # CHANGED
           max_obstacle_height: 2.0

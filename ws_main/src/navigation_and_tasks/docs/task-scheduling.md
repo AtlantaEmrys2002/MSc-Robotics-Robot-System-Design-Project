@@ -23,14 +23,17 @@ One object is carried at a time; targets are handled in FIFO order. It does not 
 
 ```mermaid
 flowchart TD
-    A[IDLE] -->|start| S[SEARCHING<br/>exploring]
+    A[IDLE] -->|start| SB[SURVEYING_BINS<br/>turn 45° at a time at the start<br/>until the 3 bins are registered]
+    SB -->|3 bins, or one full turn| S[SEARCHING<br/>exploring]
     S -->|target received| N1[NAVIGATING_TO_OBJECT]
     N1 --> P[PICKING]
     P -->|bin registered| N2[NAVIGATING_TO_BIN]
     P -->|bin not registered| BA[NAVIGATING_TO_BIN_AREA<br/>back to the start area]
     BA --> W[WAITING_FOR_BIN<br/>turn 45° at a time to find the bin]
     W -->|vision registers the bin| N2
-    N2 --> PL[PLACING]
+    N2 --> CB[CHECKING_BIN<br/>newest bin position]
+    CB --> PL[PLACING]
+    CB -->|bin elsewhere| N2
     PL -->|not all placed yet| S
     PL -->|expected_targets placed| SD[SHUTTING_DOWN<br/>stop navigation and shut down]
     SD --> C[COMPLETED<br/>all_delivered]
@@ -44,6 +47,30 @@ flowchart TD
     P & PL -->|carrying state unknown| E
     W -->|wait timed out| E
 ```
+
+### Bin survey and colour names
+
+The bins are next to the start (A6, C4) and the team chose the colours (red, green, blue),
+so the mission begins by looking for the bins, as in the CONOPS ("Locate Starting Area and
+Storage Bins"): `SURVEYING_BINS` turns on the spot at the start in 45° steps, staying
+`look_dwell_sec` at each heading, until `expected_bins` (3) bins are registered, or after one
+full turn. Then it searches. A bin still missing is looked for later as before
+(`NAVIGATING_TO_BIN_AREA` / `WAITING_FOR_BIN`), only if a block of that colour is picked.
+`survey_bins_at_start: false` restores the old start (search at once).
+
+The perception bridge registers each bin under its colour name as soon as it is confirmed and
+submits each block under its colour name, so a red block goes to the bin registered as
+`red`, straight after it is picked (RQ4.3, RQ4.3.1). Fallback, colour similarity
+(`tracking.update_aliases`), when a colour cannot be named (hue more than
+`colour_name_tolerance` from red / green / blue, or no hue) or when the name disagrees with
+the similarity match (for example two blocks that both look red): the block is submitted
+under its track ID and its most similar bin under the same key. Logic: `colour_keys.py`.
+
+Checked offline (`tests/test_explore_lite.py`): in all three mock arenas the three bins are
+registered during the survey and no block needs the bin search; 30 random-colour worlds
+are all delivered. Known gap, not caused by the survey: explore_lite blacklists a frontier
+whose centroid is unreachable (e.g. at the end of a wall) and never clears the blacklist,
+so the room behind it can be left unsearched (`test_known_gap_frontier_behind_a_wall_end`).
 
 | Requirement | Scheduler behaviour |
 | --- | --- |
@@ -62,6 +89,31 @@ A stop can be requested at any stage and leads to a latched STOPPED. There is no
 
 If the time limit is reached while the arm is picking or placing, the carrying state is recorded as unknown (`holding_object: null`) and must be checked by a person.
 
+### Bins the lidar cannot see
+
+Measured on 2 Dec 2026: the bins are 0.206 m wide and 0.205 m tall with a 0.151 m opening,
+and the lidar scan plane is 0.258 m above the floor. The lidar looks over the bins, so they
+are never in the SLAM map and only the camera knows where they are:
+
+* **Nav2 avoids them through obstacle points.** `perception_bridge` publishes a small disc of
+  points for every confirmed bin and block (podium) on `~/virtual_obstacles`
+  (`sensor_msgs/PointCloud2`, map frame), and both Nav2 costmaps mark them (obstacle layer
+  source `virtual` in `nav2_params.yaml`). The disc (`bin_obstacle_radius_m`, 5 cm) is
+  smaller than the bin so that the parking pose next to it stays free in the 5 cm costmap;
+  the inflation layer keeps paths away. An object that has not been seen yet is not avoided.
+* **Parking poses avoid the other bins and podiums** (`plan_approach(..., avoid=...)`), which
+  the map check alone would not notice.
+* **The newest bin position is used for the drop.** A bin's position follows its last few
+  detections (`bin_memory_hits`), usually the closest look, and is registered again when it
+  changes by 2 cm. While the robot drives to a bin the scheduler keeps the goal; on arrival
+  (`CHECKING_BIN`, `bin_check_sec`) it takes the newest position and sends it to the arm
+  with the place goal. If the bin is more than `bin_recheck_move_m` (4 cm) from where the
+  parking pose was planned for, the robot parks again first (once).
+
+The opening leaves about 5 cm either side of a 5 cm block, which is about the navigation
+tolerance: the arm should still centre on the opening with its own camera before releasing
+(Mitesha). CHECK that the camera sees the bin when the robot is parked next to it.
+
 ## Colours: chosen as red, green and blue, but the code does not depend on specific colours
 
 The team has chosen red, green and blue blocks (bins in the same colours), but the code does not hard-code these three colours and works with other colours too. Vision reports HSV values; the perception bridge groups them by hue and produces colour labels such as `hue_014` (see [perception-bridge.md](perception-bridge.md)). The scheduler accepts any colour label and delivers a block to the bin with the **same label** (case-insensitive, surrounding spaces ignored). In practice the perception bridge fills each block's colour field with the block's own ID, picks a bin for it by colour similarity and registers that bin under the same ID, so lighting shifts, or two colours ending up in the same group, do not matter (see [perception-bridge.md](perception-bridge.md)). Set the `colors` parameter only to restrict the accepted labels.
@@ -73,7 +125,6 @@ While a block is being delivered, vision may already have seen and submitted the
 ## Try the logic without ROS or Gazebo
 
 ```bash
-cd <team-repo>/ws_main/src/navigation_and_tasks
 PYTHONPATH=src/leo_task_scheduler python3 -m leo_task_scheduler.dry_run              # full mission
 PYTHONPATH=src/leo_task_scheduler python3 -m leo_task_scheduler.dry_run --missing    # only two blocks found
 PYTHONPATH=src/leo_task_scheduler python3 -m leo_task_scheduler.dry_run --fail pick  # grasp fails
@@ -144,14 +195,15 @@ Without a robot, run the full mission in the mock world, see [mock-mission.md](m
 Starting the scheduler on its own:
 
 ```bash
-cd <team-repo>/ws_main
 source /opt/ros/jazzy/setup.bash
-rosdep install --from-paths src/navigation_and_tasks/src --ignore-src -r -y
-colcon build --symlink-install --base-paths src/navigation_and_tasks
+rosdep install --from-paths src --ignore-src -r -y
+colcon build --symlink-install
 source install/setup.bash
 ros2 run leo_task_scheduler scheduler --ros-args \
   --params-file /absolute/path/to/scheduler.yaml
 ```
+
+(In the team repository: from `ws_main`, with `colcon build --symlink-install --base-paths src/navigation_and_tasks`.)
 
 Parameters are in the package's `config/scheduler.example.yaml`; `expected_targets` is 3 (C10) and no colours need configuring. In simulation add `-p use_sim_time:=true`.
 

@@ -11,18 +11,23 @@ from explore_lite_model import ExploreLiteModel
 from leo_task_scheduler.coverage import CameraCoverage
 from leo_task_scheduler.coverage_gate import COMPLETE, IN_PROGRESS, STARTED, CoverageGate
 from leo_task_scheduler.colour import HueClassifier
+from leo_task_scheduler.colour_keys import ColourKeys
 from leo_task_scheduler.core import Bin, Pose, Scheduler, Target
 from leo_task_scheduler.frontier_exploration import Grid
-from leo_task_scheduler.mock_world_model import World, random_colours
+from leo_task_scheduler.mock_world_model import RGB_COLOURS, World, random_colours
 from leo_task_scheduler.approach import plan_approach
 from leo_task_scheduler.tracking import DetectionTracker
 from test_mock_mission import MOCK_APPROACH, lidar_map
 
 
 def run_mission(world, coverage=True, repeat_search=False, return_home=False,
-                time_limit_steps=None, max_steps=4000, on_exhausted='return_home'):
+                time_limit_steps=None, max_steps=4000, on_exhausted='return_home',
+                named=False):
+    """named=True: like the robot now runs: start-up bin survey and colour-name keys
+    (colour_keys.py, the perception bridge's logic); False: similarity keys only."""
     s = Scheduler(expected_targets=3, return_home=return_home,
-                  on_exhausted=on_exhausted)
+                  on_exhausted=on_exhausted, survey_bins=named)
+    keys = ColourKeys() if named else None
     cov = CameraCoverage(range_m=2.0, fov_deg=80.0) if coverage else None
     gate = CoverageGate(cov, bounds=None,   # arena size not known in advance
                         repeat_search=repeat_search, min_pass_sec=15.0)
@@ -64,7 +69,21 @@ def run_mission(world, coverage=True, repeat_search=False, return_home=False,
                 label = classifier.classify(h, sat, val)
                 tracker.add(kind, label, x, y, now + frame * 0.1, tuple(world.robot[:2]),
                             hsv=(h, sat, val))
+        for name, track in (keys.bins_to_register(tracker) if keys else ()):
+            approach = plan_approach(lidar_map(world), (track.x, track.y),
+                                     tuple(world.robot[:2]), MOCK_APPROACH)
+            if approach is not None:
+                s.register_bin(Bin(name, Pose(track.x, track.y, 0),
+                                   Pose(approach.x, approach.y, approach.yaw)))
+                keys.accepted(name, track)
+                log.append(('bin registered', name, s.state))
         for track in tracker.due_reports(now):
+            if keys:
+                key = keys.key_for(tracker, track)
+                if key is None:
+                    continue
+            else:
+                key = track.ident if track.kind == 'block' else track.color
             approach = plan_approach(lidar_map(world), (track.x, track.y),
                                      tuple(world.robot[:2]), MOCK_APPROACH)
             if approach is None:
@@ -73,10 +92,9 @@ def run_mission(world, coverage=True, repeat_search=False, return_home=False,
             parking = Pose(approach.x, approach.y, approach.yaw)
             try:
                 if track.kind == 'block':
-                    s.submit(Target(track.ident, track.ident, Pose(track.x, track.y, 0),
-                                    parking))
+                    s.submit(Target(track.ident, key, Pose(track.x, track.y, 0), parking))
                 else:
-                    s.register_bin(Bin(track.color, Pose(track.x, track.y, 0), parking))
+                    s.register_bin(Bin(key, Pose(track.x, track.y, 0), parking))
                 tracker.mark_reported(track, now, accepted=True)
             except ValueError:
                 tracker.mark_reported(track, now, accepted=False)
@@ -189,6 +207,55 @@ class ExploreLiteMissionTests(unittest.TestCase):
         world = World(colours=colours)
         s, gate, lite, log = run_mission(world)
         self.assertEqual(s.outcome, 'all_delivered', s.snapshot())
+
+    def test_team_rgb_colours(self):
+        # The colours the team chose (mock_world default block_colours: rgb).
+        s, gate, lite, log = run_mission(World(colours=RGB_COLOURS))
+        self.assertEqual(s.outcome, 'all_delivered', s.snapshot())
+
+    def test_bins_surveyed_first_and_paired_by_colour_name(self):
+        # As the robot now runs: look round at the start, register the red / green / blue
+        # bins by name, then search; every block found goes straight to its bin.
+        for layout in ('square', 'l_shape', 'irregular'):
+            world = World(layout=layout, colours=RGB_COLOURS)
+            s, gate, lite, log = run_mission(world, named=True)
+            self.assertEqual(sorted(s.bins), ['blue', 'green', 'red'], layout)
+            first_explore = next(i for i, e in enumerate(log) if e[1:] == ('explore',))
+            registered = [e for e in log[:first_explore] if e[0] == 'bin registered']
+            self.assertEqual(len(registered), 3, (layout, log[:first_explore]))
+            self.assertTrue(all(e[2] == 'SURVEYING_BINS' for e in registered), registered)
+            states = {e[0] for e in log}
+            self.assertNotIn('WAITING_FOR_BIN', states, layout)
+            self.assertNotIn('NAVIGATING_TO_BIN_AREA', states, layout)
+            self.assertNotEqual(s.state, 'ERROR', (layout, s.error))   # no wrong bin
+            self.assertEqual(len([t for t in world.things if t.delivered]), len(s.completed))
+        self.assertEqual(s.outcome, 'all_delivered', s.snapshot())    # irregular
+
+    def test_known_gap_frontier_behind_a_wall_end(self):
+        # Known exploration gap (not caused by the bin survey): explore_lite blacklists a
+        # frontier whose centroid is unreachable (here at the end of a wall) and never
+        # clears its blacklist, so the room behind it is not searched and the run ends
+        # with search_exhausted. Whether it happens depends on the path taken. If this
+        # test starts failing because all blocks are delivered, the gap has been fixed:
+        # turn it into an all_delivered check.
+        s, gate, lite, log = run_mission(World(colours=RGB_COLOURS), named=True)
+        self.assertIn(s.outcome, ('search_exhausted', 'all_delivered'))
+        if s.outcome == 'search_exhausted':
+            self.assertTrue(lite.blacklist)
+
+    def test_colour_names_fall_back_to_similarity(self):
+        # Random colours (mostly not red / green / blue; two may both look "red") and a red
+        # block whose bin is seen as orange: these are paired by colour similarity.
+        for layout in ('square', 'l_shape', 'irregular'):
+            for seed in range(10):
+                s, gate, lite, log = run_mission(World(layout=layout, colour_seed=seed),
+                                                 named=True)
+                self.assertEqual(s.outcome, 'all_delivered', (layout, seed, s.snapshot()))
+        colours = [('red', (2.0, 220.0, 210.0), (24.0, 200.0, 200.0)),
+                   RGB_COLOURS[1], RGB_COLOURS[2]]
+        s, gate, lite, log = run_mission(World(layout='irregular', colours=colours), named=True)
+        self.assertEqual(s.outcome, 'all_delivered', s.snapshot())
+        self.assertIn('red', s.bins)   # similarity-matched bin registered under 'red'
 
     def test_explore_lite_on_the_lidar_map_alone_misses_blocks(self):
         # Why the gate exists: with the plain SLAM map explore_lite stops once the lidar

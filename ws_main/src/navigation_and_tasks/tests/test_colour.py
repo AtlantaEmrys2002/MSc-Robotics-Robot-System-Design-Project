@@ -1,7 +1,7 @@
 """HSV colour grouping (colours not known in advance)."""
 import unittest
 
-from leo_task_scheduler.colour import HueClassifier
+from leo_task_scheduler.colour import ColourFeature, HueClassifier, colour_name
 
 
 class HueClassifierTests(unittest.TestCase):
@@ -39,6 +39,26 @@ class HueClassifierTests(unittest.TestCase):
     def test_invalid_parameters(self):
         with self.assertRaises(ValueError):
             HueClassifier(hue_tolerance=100.0)
+
+
+class ColourNameTests(unittest.TestCase):
+    NAMES, HUES = ['red', 'green', 'blue'], [0.0, 60.0, 120.0]
+
+    def name(self, *hsvs):
+        f = ColourFeature()
+        for hsv in hsvs:
+            f.add(*hsv)
+        return colour_name(f, self.NAMES, self.HUES, 25.0)
+
+    def test_team_colours(self):
+        self.assertEqual(self.name((178, 200, 200), (3, 200, 200)), 'red')   # across the wrap
+        self.assertEqual(self.name((63, 150, 150)), 'green')
+        self.assertEqual(self.name((114, 160, 160)), 'blue')
+
+    def test_other_or_achromatic_is_unknown(self):
+        self.assertEqual(self.name((30, 200, 200)), 'unknown')    # yellow
+        self.assertEqual(self.name((60, 10, 200)), 'unknown')     # white
+        self.assertEqual(colour_name(None, self.NAMES, self.HUES, 25.0), 'unknown')
 
 
 if __name__ == '__main__':

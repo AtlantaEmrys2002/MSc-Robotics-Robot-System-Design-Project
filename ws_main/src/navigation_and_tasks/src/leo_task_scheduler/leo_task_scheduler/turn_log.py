@@ -23,10 +23,12 @@ from math import atan2, degrees, hypot, pi, radians
 # Scheduler state -> short phase name for the log (hardware team).
 PHASES = {
     'IDLE': 'idle',
+    'SURVEYING_BINS': 'looking_for_bins',   # start: look round for the bins first
     'SEARCHING': 'exploring',
     'NAVIGATING_TO_OBJECT': 'going_to_block',     # a block was detected
     'PICKING': 'picking',
     'NAVIGATING_TO_BIN': 'carrying_to_bin',
+    'CHECKING_BIN': 'carrying_to_bin',
     'NAVIGATING_TO_BIN_AREA': 'carrying_to_start_area',
     'WAITING_FOR_BIN': 'looking_for_bin',
     'PLACING': 'placing',

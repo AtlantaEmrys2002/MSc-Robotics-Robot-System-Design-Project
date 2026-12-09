@@ -79,6 +79,32 @@ ros2 topic echo /explore/status            # explore_lite's own status
 
 In RViz: `/explore_coverage/markers` shows the area the camera has seen (green); `/explore/frontiers` shows the frontiers found by explore_lite (blue dots), with a numbered sphere at the centre of each: `#1 GOAL` (green) is the current goal, `#2`, `#3`… follow by priority with the cost in brackets, and a red `X` is blacklisted; these markers are cleared when exploration pauses or ends; `/explore/coverage_map` is the map sent to explore_lite.
 
+## Testing exploration on its own on the real robot
+
+`src/leo_task_scheduler/launch/exploration_test.launch.py` starts only SLAM + Nav2 (through `navigation.launch.py`) and explore_coverage + explore_lite. The scheduler, perception bridge and arm are not started. SLAM is slam_toolbox online async with slam_toolbox's own default parameters (`mapper_params_online_async.yaml`), exactly as in Omer's SLAM test on the real robot. SLAM therefore reads the raw `/scan`; Nav2 still uses `/scan_filtered`. To try this repo's tuned SLAM file instead, pass `slam_params_file:=<path to leo_rover_navigation/config/slam_toolbox_params.yaml>`.
+
+```bash
+# after the Leo Rover drivers and the lidar driver are running
+ros2 launch leo_task_scheduler exploration_test.launch.py autostart:=true record_bag:=true
+# the robot does not move until exploration is requested (no scheduler):
+ros2 topic pub --once /explore/resume std_msgs/msg/Bool '{data: true}'
+# pause at any time:
+ros2 topic pub --once /explore/resume std_msgs/msg/Bool '{data: false}'
+```
+
+All `navigation.launch.py` arguments can be given (`autostart`, `slam`, `params_file`, `publish_lidar_tf`, `lidar_*`, `ekf`, ...). `explore:=false` gives SLAM + Nav2 only, for driving with teleop or sending goals from RViz. The bag goes to `~/bags/exploration_test_<time>`.
+
+Suggested order, each step passed before the next:
+
+1. **Checks**: `ros2 run tf2_tools view_frames` shows `map → odom → base_footprint → base_link → laser`; `ros2 topic hz /scan_filtered` ≈ 10 Hz; the arm in its driving pose does not show up in `/scan_filtered`.
+2. **SLAM + Nav2** (`explore:=false`): short teleop drive, then single goals from RViz at reduced speed; check footprint, inflation and arrival.
+3. **Exploration in half of the arena**: frontier choice, blacklisting of unreachable frontiers (`progress_timeout`), recovery when stuck.
+4. **Exploration in the whole arena**, at least 3 different obstacle layouts.
+
+For each run record: time until "Search exhausted", coverage fraction (`/explore_coverage/status`), collisions or contacts, manual interventions, and the bag. Keep someone ready with the remote control or e-stop throughout.
+
+When "Search exhausted" is logged the robot stays where it is: returning to the start is the scheduler's job and is tested with the full mission (`mission.launch.py`).
+
 ## Verification
 
 - **Offline**: explore_lite's goal selection is ported as-is into a Python model (`tests/explore_lite_model.py`, tests only), used to run full missions:
@@ -86,7 +112,7 @@ In RViz: `/explore_coverage/markers` shows the area the camera has seen (green);
   - the lidar map alone misses blocks;
   - with one block walled in and unreachable, the search repeats until the time limit;
   - the centroid bug reproduced and fixed.
-- **ROS 2 Jazzy**: GitHub Actions builds explore_lite and our packages in a `ros:jazzy-ros-base` container, starts the mock mission and requires the final state `COMPLETED / all_delivered` (`navigation-ros-jazzy.yml` at the team repository root, `ci/e2e_mock_mission.py`). Pushes run the explore_lite variant; a manual run also covers the legacy explorer, the still camera and the irregular arena.
+- **ROS 2 Jazzy**: GitHub Actions builds explore_lite and our packages in a `ros:jazzy-ros-base` container, starts the mock mission and requires the final state `COMPLETED / all_delivered` (`.github/workflows/ros-jazzy.yml`, team repository: `navigation-ros-jazzy.yml` at its root; `ci/e2e_mock_mission.py`). Both the new and the legacy explorer are run.
 - **Real robot**: not tested yet.
 
 ## Limitations

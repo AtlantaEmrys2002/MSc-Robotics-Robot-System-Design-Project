@@ -1,0 +1,37 @@
+# SIMULATION-ONLY nodes of leo_mission_sim (launch/sim_mission.launch.py).
+sim_detector:
+  ros__parameters:
+    image_topic: /camera/image
+    depth_topic: /camera/depth_image
+    info_topic: /camera/camera_info
+    detections_topic: /perception/detections
+    rate_hz: 5.0
+    min_saturation: 100      # OpenCV HSV
+    min_value: 50
+    min_area_px: 30
+    max_range_m: 3.0
+    bin_min_size_m: 0.12     # wider or taller than this = "Bin", else "Cube"
+sim_arm:
+  ros__parameters:
+    action_name: /manipulate_object
+    global_frame: map
+    base_frame: base_footprint
+    action_time_sec: 3.0
+    arm_base_x_m: 0.20       # same as perception_bridge_overrides below
+    max_reach_m: 0.25        # RQ1.2.1 / RQ1.3.1
+    reach_tolerance_m: 0.08
+sim_start:
+  ros__parameters:
+    settle_sec: 5.0          # wait for the first map after Nav2 is up
+
+# SIMULATION-ONLY changes to leo_task_scheduler/config/perception_bridge.yaml (merged into a
+# copy by the launch file).
+#
+# arm_base_x_m: ASSUMPTION for the simulation: arm base 0.20 m ahead of base_footprint, near
+# the front edge of the robot (front edge = 0.2125 m). On the real robot the arm is at the
+# front, on top of the lidar; MEASURE its position (Elkiya, Mitesha) and set it here and in
+# perception_bridge.yaml. (With 0.15 m and a bin tall enough for the lidar to see, no
+# parking pose within 250 mm exists: tests/test_approach_bin.py.)
+perception_bridge_overrides:
+  ros__parameters:     # (this layout keeps the file a valid ROS parameter file)
+    arm_base_x_m: 0.20

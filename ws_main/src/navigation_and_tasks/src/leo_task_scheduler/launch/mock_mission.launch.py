@@ -52,6 +52,9 @@ def generate_launch_description():
         # (hardware team), and writes them to ~/.ros/nav_log/*.csv.
         Node(package='leo_task_scheduler', executable='nav_logger', name='nav_logger',
              output='screen', parameters=[params]),
+        # Table / CSV / RViz markers of every object_pose and approach_pose (target_viz).
+        Node(package='leo_task_scheduler', executable='target_viz', name='target_viz',
+             output='screen', parameters=[params]),
         Node(package='leo_task_scheduler', executable='perception_bridge',
              name='perception_bridge', output='screen', parameters=[params]),
     ])

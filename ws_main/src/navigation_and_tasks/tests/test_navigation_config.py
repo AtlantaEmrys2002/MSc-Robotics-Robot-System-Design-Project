@@ -59,7 +59,7 @@ class Nav2ParamsTests(unittest.TestCase):
     def test_goal_tolerance_fits_manipulator_reach(self):
         # RQ1.2.1 / RQ1.3.1: stop within 250 mm of the target; the default 0.25 m is too loose.
         checker = params(self.nav2, 'controller_server')['general_goal_checker']
-        self.assertLessEqual(checker['xy_goal_tolerance'], 0.10)
+        self.assertLessEqual(checker['xy_goal_tolerance'], 0.05)
 
     def test_footprint_and_padding(self):
         for name, costmap in self.costmaps.items():

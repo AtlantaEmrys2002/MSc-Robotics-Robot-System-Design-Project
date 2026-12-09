@@ -1,0 +1,254 @@
+<?xml version="1.0"?>
+<!--
+  Team 8 Leo Rover for the Gazebo mission simulation (Gazebo Harmonic, ROS 2 Jazzy).
+
+  Official Leo Rover description (leo_description) plus what the real robot carries:
+    * RPLIDAR A2M12 on a mast in the middle (frame "laser", topic /scan), 360 deg, 0.2-12 m
+    * RGB-D camera at the front (frames camera_link / camera_color_optical_frame, topics
+      /camera/image, /camera/depth_image, /camera/camera_info), 80 deg horizontal field of
+      view like the coverage gate assumes (explore_lite.yaml camera_fov_deg)
+    * a simple placeholder for the myCobot above the lidar (visual only)
+  and the Gazebo plugins of the official Leo simulator (diff drive on /cmd_vel), without its
+  distorted RGB camera.
+
+  Odometry: the diff drive's wheel odometry is wrong for this skid-steer robot (in Gazebo the
+  body turns less than the wheel speeds say, so the odometry over-counts every turn and the
+  SLAM map rotates). The odometry (/odom, odom -> base_footprint on /tf) therefore comes from
+  Gazebo's OdometryPublisher (the true pose, optional noise: odom_noise), and the diff drive's
+  own odometry goes to topics that are not bridged. On the real robot it is LeoOS's wheel
+  odometry (and the IMU with ekf:=true), which has to be checked there.
+
+  MEASURE: the real robot has the lidar at the front with the arm on top of it and the NUC
+  behind it. Here the lidar is still on the centre line in the middle (its height is the
+  measured one); its fore-aft position, the camera pose and the arm position are estimates
+  until they are measured (Elkiya); keep them in line with the real URDF.
+-->
+<robot xmlns:xacro="http://ros.org/wiki/xacro" name="leo_mission_sim">
+
+  <!-- Lidar above base_link [m]: scan plane MEASURED 0.258 m above the floor; base_link is
+       0.198 m above the floor. -->
+  <xacro:arg name="lidar_z" default="0.06"/>
+  <xacro:arg name="odom_noise" default="0.0"/>    <!-- odometry noise std dev (m/s, rad/s) -->
+
+  <xacro:include filename="$(find leo_description)/urdf/macros.xacro"/>
+
+  <!-- Rockers fixed: no rocker-differential plugin needed; the test floor is flat. -->
+  <xacro:leo rockers_fixed="true"/>
+
+  <!-- ===== Lidar mast + RPLIDAR ===== -->
+  <link name="lidar_mast">
+    <visual>
+      <origin xyz="0 0 0.035"/>
+      <geometry><cylinder radius="0.02" length="0.07"/></geometry>
+      <material name="dark"><color rgba="0.15 0.15 0.15 1"/></material>
+    </visual>
+  </link>
+  <joint name="lidar_mast_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="lidar_mast"/>
+    <origin xyz="0 0 0.0"/>
+  </joint>
+
+  <link name="laser">
+    <visual>
+      <geometry><cylinder radius="0.038" length="0.04"/></geometry>
+      <material name="dark"/>
+    </visual>
+  </link>
+  <joint name="laser_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="laser"/>
+    <origin xyz="0 0 $(arg lidar_z)"/>
+  </joint>
+
+  <!-- myCobot placeholder above the lidar (visual only, driving pose) -->
+  <link name="arm_placeholder">
+    <visual>
+      <origin xyz="0 0 0.08"/>
+      <geometry><box size="0.06 0.06 0.16"/></geometry>
+      <material name="white"><color rgba="0.9 0.9 0.9 1"/></material>
+    </visual>
+  </link>
+  <joint name="arm_placeholder_joint" type="fixed">
+    <parent link="laser"/>
+    <child link="arm_placeholder"/>
+    <origin xyz="0 0 0.03"/>
+  </joint>
+
+  <!-- ===== RGB-D camera ===== -->
+  <link name="camera_link">
+    <visual>
+      <geometry><box size="0.025 0.09 0.025"/></geometry>
+      <material name="dark"/>
+    </visual>
+  </link>
+  <joint name="rgbd_camera_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="camera_link"/>
+    <origin xyz="0.14 0 0.03" rpy="0 0.12 0"/>
+  </joint>
+  <link name="camera_color_optical_frame"/>
+  <joint name="rgbd_camera_optical_joint" type="fixed">
+    <parent link="camera_link"/>
+    <child link="camera_color_optical_frame"/>
+    <origin xyz="0 0 0" rpy="${-pi/2} 0 ${-pi/2}"/>
+  </joint>
+
+  <!-- ===== Gazebo ===== -->
+  <!-- Contact friction as in the official Leo simulator (wheel slip lets it skid-steer). -->
+  <xacro:macro name="wheel_friction" params="link">
+    <gazebo reference="${link}">
+      <collision>
+        <surface>
+          <friction>
+            <ode>
+              <mu>1</mu>
+              <mu2>1</mu2>
+              <slip1>0.035</slip1>
+              <slip2>0</slip2>
+              <fdir1>0 0 1</fdir1>
+            </ode>
+          </friction>
+        </surface>
+      </collision>
+    </gazebo>
+  </xacro:macro>
+  <xacro:macro name="body_friction" params="link">
+    <gazebo reference="${link}">
+      <collision>
+        <surface>
+          <friction>
+            <ode>
+              <mu>0.3</mu>
+              <mu2>0.3</mu2>
+            </ode>
+          </friction>
+        </surface>
+      </collision>
+    </gazebo>
+  </xacro:macro>
+  <xacro:wheel_friction link="wheel_FL_link"/>
+  <xacro:wheel_friction link="wheel_FR_link"/>
+  <xacro:wheel_friction link="wheel_RL_link"/>
+  <xacro:wheel_friction link="wheel_RR_link"/>
+  <xacro:body_friction link="base_link"/>
+  <xacro:body_friction link="rocker_L_link"/>
+  <xacro:body_friction link="rocker_R_link"/>
+
+  <gazebo reference="laser">
+    <sensor name="rplidar" type="gpu_lidar">
+      <topic>scan</topic>
+      <gz_frame_id>laser</gz_frame_id>
+      <update_rate>10</update_rate>
+      <always_on>1</always_on>
+      <visualize>false</visualize>
+      <lidar>
+        <scan>
+          <horizontal>
+            <samples>720</samples>
+            <resolution>1</resolution>
+            <min_angle>-3.14159</min_angle>
+            <max_angle>3.14159</max_angle>
+          </horizontal>
+        </scan>
+        <range>
+          <min>0.2</min>
+          <max>12.0</max>
+          <resolution>0.01</resolution>
+        </range>
+        <noise>
+          <type>gaussian</type>
+          <mean>0.0</mean>
+          <stddev>0.01</stddev>
+        </noise>
+      </lidar>
+    </sensor>
+  </gazebo>
+
+  <gazebo reference="camera_link">
+    <sensor name="rgbd_camera" type="rgbd_camera">
+      <topic>camera</topic>
+      <gz_frame_id>camera_color_optical_frame</gz_frame_id>
+      <update_rate>10</update_rate>
+      <always_on>1</always_on>
+      <visualize>false</visualize>
+      <camera>
+        <horizontal_fov>1.396</horizontal_fov>
+        <image>
+          <width>640</width>
+          <height>480</height>
+          <format>R8G8B8</format>
+        </image>
+        <clip>
+          <near>0.1</near>
+          <far>10.0</far>
+        </clip>
+        <depth_camera>
+          <clip>
+            <near>0.1</near>
+            <far>10.0</far>
+          </clip>
+        </depth_camera>
+        <noise>
+          <type>gaussian</type>
+          <mean>0.0</mean>
+          <stddev>0.005</stddev>
+        </noise>
+      </camera>
+    </sensor>
+  </gazebo>
+
+  <gazebo reference="imu_frame">
+    <sensor type="imu" name="leo_imu_sensor">
+      <update_rate>100</update_rate>
+      <always_on>1</always_on>
+      <topic>imu/data_raw</topic>
+      <gz_frame_id>imu_frame</gz_frame_id>
+    </sensor>
+  </gazebo>
+
+  <gazebo>
+    <plugin filename="gz-sim-joint-state-publisher-system"
+            name="gz::sim::systems::JointStatePublisher">
+      <topic>joint_states</topic>
+    </plugin>
+  </gazebo>
+
+  <!-- Same drive settings as the official Leo simulator (leo_description leo_gazebo). -->
+  <gazebo>
+    <plugin filename="gz-sim-diff-drive-system" name="gz::sim::systems::DiffDrive">
+      <left_joint>wheel_FL_joint</left_joint>
+      <right_joint>wheel_FR_joint</right_joint>
+      <left_joint>wheel_RL_joint</left_joint>
+      <right_joint>wheel_RR_joint</right_joint>
+      <wheel_separation>0.358</wheel_separation>
+      <wheel_radius>0.0625</wheel_radius>
+      <frame_id>odom</frame_id>
+      <child_frame_id>base_footprint</child_frame_id>
+      <odom_publish_frequency>20</odom_publish_frequency>
+      <topic>cmd_vel</topic>
+      <!-- wheel odometry, not bridged (see the note at the top) -->
+      <odom_topic>diff_drive/odom</odom_topic>
+      <tf_topic>diff_drive/tf</tf_topic>
+      <max_linear_acceleration>2.5</max_linear_acceleration>
+      <max_angular_acceleration>3</max_angular_acceleration>
+      <min_linear_acceleration>-2.5</min_linear_acceleration>
+      <min_angular_acceleration>-3</min_angular_acceleration>
+    </plugin>
+  </gazebo>
+
+  <!-- Odometry from the simulated true pose: /odom and odom -> base_footprint on /tf. -->
+  <gazebo>
+    <plugin filename="gz-sim-odometry-publisher-system"
+            name="gz::sim::systems::OdometryPublisher">
+      <odom_frame>odom</odom_frame>
+      <robot_base_frame>base_footprint</robot_base_frame>
+      <odom_publish_frequency>20</odom_publish_frequency>
+      <odom_topic>odom</odom_topic>
+      <tf_topic>tf</tf_topic>
+      <dimensions>2</dimensions>
+      <gaussian_noise>$(arg odom_noise)</gaussian_noise>
+    </plugin>
+  </gazebo>
+
+</robot>
