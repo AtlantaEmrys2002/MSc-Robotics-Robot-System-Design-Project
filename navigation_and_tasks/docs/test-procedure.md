@@ -10,6 +10,25 @@ criterion; record every attempt in the [results table](#results-table).
   analysis): [verification.md](verification.md). The pass criteria below follow it and the
   submitted DR sheet; where a test here only prepares a requirement, it says so.
 
+## Test scripts (`leo_nav_tests`)
+
+Five tests have a script that drives the test, measures and prints PASS / FAIL. Build the
+package with the others (`colcon build --base-paths navigation_and_tasks`), then:
+
+| Script | Test | What it does |
+| --- | --- | --- |
+| `ros2 run leo_nav_tests preflight` | T1 | Checks ROS domain settings, `/scan` rate and clock offset, TF `odom → base_footprint` and `base_footprint → laser`, number of slam_toolbox nodes. `--navigation` (after starting a test launch) also checks `/scan_filtered`, `/map`, `map → odom` and Nav2. Moves nothing |
+| `ros2 run leo_nav_tests goal_test` | T4 | Sends Nav2 goals relative to the start pose (default: within 1 m ahead / 0.5 m left, ending at the start; `--goals "x,y,yaw_deg; ..."`), measures position and heading error from TF |
+| `ros2 run leo_nav_tests recovery_test` | T7 | Sends a goal 2 m ahead; you block the robot; measures the time from its last 5 cm of progress to the first recovery. Run 4 times |
+| `ros2 run leo_nav_tests explore_test` | T8, T9 | Requests exploration, records time, camera coverage and distance driven until the search is done |
+| `ros2 run leo_nav_tests mission_test` | T12, T13 | Presses start, records every state change and the robot pose at each pick / place, judges outcome, deliveries, bins, time, shutdown and Nav2 goals after the end. `--expect search_exhausted` for T13 |
+
+Every script asks before the robot moves (`--yes` skips the question), stops its goal on
+Ctrl+C, and saves a JSON summary (and a CSV where useful) with the git commit in
+`~/nav_test_results/`. `--help` lists all options. The scripts cannot see contacts with
+obstacles: count them yourself (`explore_test` and `mission_test` take `--contacts`).
+T2, T3, T5, T6, T10, T11 and T14 are judged by eye and tape measure.
+
 Run the tests in order: a test only makes sense once the ones before it pass. Tests T1–T9
 need only the navigation packages (no perception, no arm); T10–T14 need the whole robot.
 
@@ -62,7 +81,7 @@ There is no hardware e-stop or remote control yet.
 | | |
 | --- | --- |
 | Set-up | Robot on the floor at the start, lidar driver running, nothing else started |
-| Steps | `ros2 topic hz /scan`; `ros2 run tf2_ros tf2_echo odom base_footprint`; `ros2 run tf2_ros tf2_echo base_link laser`. Then start `exploration_test.launch.py explore:=false` and in RViz (`ros2 launch nav2_bringup rviz_launch.py`) show `/scan` and `/scan_filtered` |
+| Steps | `ros2 run leo_nav_tests preflight` (or by hand: `ros2 topic hz /scan`; `ros2 run tf2_ros tf2_echo odom base_footprint`; `ros2 run tf2_ros tf2_echo base_link laser`). Then start `exploration_test.launch.py explore:=false` and in RViz (`ros2 launch nav2_bringup rviz_launch.py`) show `/scan` and `/scan_filtered` |
 | Pass | `/scan` at about 10 Hz; both transforms print; points on the robot itself (arm, NUC, mast) are in `/scan` but **not** in `/scan_filtered`; nothing outside the robot is removed |
 | If not | No `odom → base_footprint`: add `ekf:=true`. No `base_link → laser`: add `publish_lidar_tf:=true`. Robot points left in `/scan_filtered`: enlarge the box in `config/laser_filter.yaml` |
 | Also note | The angle range behind the robot hidden by the NUC (blind sector), from `/scan` in RViz |
@@ -94,7 +113,7 @@ Start: `ros2 launch leo_task_scheduler exploration_test.launch.py explore:=false
 | | |
 | --- | --- |
 | Set-up | Map from T3, open floor |
-| Steps | In RViz send 5 **Nav2 Goal**s: 2 within 1 m, 3 at 2–4 m, different headings. After each stop, mark the robot centre on the floor and measure the error to the goal |
+| Steps | `ros2 run leo_nav_tests preflight --navigation`, then `ros2 run leo_nav_tests goal_test` (default goals), then a run with longer goals, e.g. `--goals "2,0,0; 3,1,90; 0,0,0"`. For at least one goal, also mark the robot centre on the floor and measure the error with a tape measure (the script measures where SLAM thinks the robot is) |
 | Pass | 5/5 goals reached without contact; position error ≤ 50 mm (`xy_goal_tolerance`), heading within about 9° (`yaw_goal_tolerance` 0.15 rad) |
 
 ### T5 Obstacle on the path (RQ4.2, RQ4.2.2)
@@ -120,7 +139,7 @@ Start: `ros2 launch leo_task_scheduler exploration_test.launch.py explore:=false
 | | |
 | --- | --- |
 | Set-up | Goal 2 m away |
-| Steps | Once the robot moves, block it front and sides with cardboard boxes, leaving room to turn or back up; time it. 4 attempts |
+| Steps | `ros2 run leo_nav_tests recovery_test`; once the robot moves, block it front and sides with cardboard boxes, leaving room to turn or back up. 4 attempts |
 | Pass | It starts a recovery (turning on the spot or backing up) within 30 s in at least 3 of 4 attempts |
 | Note | The robot cannot see behind itself (NUC): keep the area behind it clear |
 
@@ -136,7 +155,7 @@ Watch `ros2 topic echo /explore_coverage/status` and, in RViz, `/explore/frontie
 | | |
 | --- | --- |
 | Set-up | Half of the arena closed off, 1–2 obstacles, robot at the start |
-| Steps | Request exploration and let it run until `explore_coverage` logs `Search exhausted` |
+| Steps | `ros2 run leo_nav_tests explore_test --layout "half arena"`; it requests exploration and records until `explore_coverage` reports the search done |
 | Pass | No contact; every reachable part of the half is green in `/explore_coverage/markers`; frontiers it cannot reach are given up (red X) instead of being retried for ever; no manual intervention |
 | Record | Time to `Search exhausted`, coverage fraction, interventions |
 
@@ -145,7 +164,7 @@ Watch `ros2 topic echo /explore_coverage/status` and, in RViz, `/explore/frontie
 | | |
 | --- | --- |
 | Set-up | Whole arena with obstacles; 3 blocks on podiums, **all hidden from the start**; different layout in each of 3 runs (photo each) |
-| Steps | As T8 |
+| Steps | As T8, `--layout "layout 1"` etc. |
 | Pass | In each run: no contact; the camera coverage reaches every place a block could be (all 3 block positions green); `Search exhausted` reached |
 | Record | Time to `Search exhausted` per run. The whole mission has 20 minutes (C2), and picking and placing three blocks also takes time; report the exploration time to the team |
 
@@ -188,7 +207,7 @@ software stop only.
 | | |
 | --- | --- |
 | Set-up | New random layout with obstacles, 3 blocks hidden from the start, bins at the start; nobody touches the keyboard or teleop |
-| Steps | Start and let it run to the end |
+| Steps | `ros2 run leo_nav_tests mission_test --layout "..."` (presses start); let it run to the end |
 | Pass | It surveys the bins (`bins` in `/task_scheduler/status` lists three map positions), explores, finds all three blocks, drives block → bin of the same colour each time (NAVIGATING_TO_OBJECT → PICKING → NAVIGATING_TO_BIN → PLACING), and after the third block goes PLACING → SHUTTING_DOWN → COMPLETED with `outcome: all_delivered` and no new Nav2 goals; within 20 minutes; no contact |
 | Evidence | Video, RViz screen recording (map built from nothing), `/task_scheduler/status` |
 
@@ -197,7 +216,7 @@ software stop only.
 | | |
 | --- | --- |
 | Set-up | Only two blocks in the arena |
-| Steps | Start and let it run |
+| Steps | `ros2 run leo_nav_tests mission_test --expect search_exhausted` |
 | Pass | After delivering both and exploring the whole arena: `Search exhausted`, state `RETURNING_HOME`, the robot drives back to the start, then `COMPLETED` with `outcome: search_exhausted` |
 
 ### T14 Repeat runs (RQ4.1, RQ4.2.2)

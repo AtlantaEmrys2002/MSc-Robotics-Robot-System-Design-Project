@@ -28,7 +28,7 @@ explore_coverage:
     robot_radius_m: 0.25            # half width 0.224 m + 0.02 m padding (nav2_params.yaml)
     use_camera_coverage: true
     camera_range_m: 2.0             # CHECK with perception (Millicent): reliable detection range
-    camera_fov_deg: 80.0            # CHECK: horizontal field of view of the detection camera
+    camera_fov_deg: 69.0            # Intel RealSense D435 colour camera: 69 x 42 deg (depth 87 x 58)
     # Arena box in the map frame [x_min, x_max, y_min, y_max]; outside it is marked occupied
     # for explore_lite so it never explores through gaps in the walls. CHECK in the lab, e.g.
     # bounds: [-1.0, 7.0, -1.5, 6.5]. Leave unset (NaN) to disable.

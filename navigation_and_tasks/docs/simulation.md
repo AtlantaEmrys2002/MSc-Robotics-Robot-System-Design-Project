@@ -18,7 +18,7 @@ Everything else is the same code as on the robot.
 * **Robot** (`urdf/leo_mission_sim.urdf.xacro`): the official Leo Rover description, an
   RPLIDAR A2M12 (`laser`, `/scan`, 360°, 0.2-12 m, scan plane about 0.23 m above
   the floor and 0.069 m ahead of the centre, as measured), an RGB-D camera at the front (`camera_link`, `camera_color_optical_frame`,
-  80° horizontal field of view as `explore_lite.yaml` assumes, `/camera/image`,
+  69° horizontal field of view (D435 colour camera) as `explore_lite.yaml` assumes, `/camera/image`,
   `/camera/depth_image`, `/camera/camera_info`), an IMU, and the Leo diff drive (`/cmd_vel`).
   **Odometry comes from Gazebo's true pose** (OdometryPublisher: `odom -> base_footprint`
   on `/tf`, Gazebo `/odom` bridged as `/wheel_odom_with_covariance`, the LeoOS topic the
