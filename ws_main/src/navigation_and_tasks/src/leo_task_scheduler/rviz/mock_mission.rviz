@@ -79,6 +79,16 @@ Visualization Manager:
         Reliability Policy: Reliable
         Value: /mock_world/markers
       Value: true
+    - Class: rviz_default_plugins/MarkerArray
+      Enabled: true
+      Name: Targets (cube/bin = object_pose, arrow = approach_pose)
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /target_viz/markers
+      Value: true
     - Class: rviz_default_plugins/TF
       Enabled: true
       Name: TF

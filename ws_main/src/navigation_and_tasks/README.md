@@ -2,7 +2,7 @@
 
 ROS 2 Jazzy / Ubuntu 24.04 group project: Leo Rover navigation and task scheduling for retrieving coloured objects.
 
-This folder is `ws_main/src/navigation_and_tasks` in the team repository [AtlantaEmrys2002/MSc-Robotics-Robot-System-Design-Project](https://github.com/AtlantaEmrys2002/MSc-Robotics-Robot-System-Design-Project) (lead: Mengxuan Shen). It was imported from [Shine574269/leo-rover-navigation](https://github.com/Shine574269/leo-rover-navigation) with its full commit history. Unless stated otherwise, paths in these docs are relative to this folder.
+**Where this code lives.** It is developed in [Shine574269/leo-rover-navigation](https://github.com/Shine574269/leo-rover-navigation) (lead: Mengxuan Shen) and copied unchanged into the team repository [AtlantaEmrys2002/MSc-Robotics-Robot-System-Design-Project](https://github.com/AtlantaEmrys2002/MSc-Robotics-Robot-System-Design-Project) as `ws_main/src/navigation_and_tasks` with `tools/sync_to_team_repo.sh` (see [Team repository](#team-repository)). Paths in these docs are relative to the repository root here, i.e. to `ws_main/src/navigation_and_tasks` in the team repository.
 
 ## Contents
 
@@ -11,19 +11,19 @@ This folder is `ws_main/src/navigation_and_tasks` in the team repository [Atlant
 | `src/leo_rover_navigation` | SLAM (slam_toolbox) + Nav2 launch files and Leo Rover / A2M12 parameters; no map is loaded in advance |
 | `src/leo_task_scheduler` | Task scheduler (explore → fetch a block → bin of the same colour → stop and shut down after the third block; return to the start if not all blocks are found; 20-minute limit), exploration (explore_lite + camera coverage gate), perception bridge (detections → map coordinates → parking pose), mock world |
 | `src/leo_task_interfaces` | Shared team interfaces: detection messages, target submission service, bin registration service, arm action |
+| `src/leo_mission_sim` | Gazebo Sim (Harmonic) mission test: Leo Rover with lidar + RGB-D camera, arena with red / green / blue blocks and bins, simulation-only detector, fake arm and start; runs the real navigation and task stack, see [docs/simulation.md](docs/simulation.md) |
 | `src/third_party/m_explore_ros2` | explore_lite from [m-explore-ros2](https://github.com/robo-friends/m-explore-ros2) (BSD), with small changes, see its UPSTREAM.md |
 
 The task scheduler is an independent Python state machine with a ROS 2 adapter. Vision recognises and submits targets; slam_toolbox builds the map online; Nav2 handles motion and obstacle avoidance; the arm performs the actual pick and place and confirms whether it is holding a block.
 
-**Status: builds on the lab ROS 2 Jazzy computer and runs the full mock mission (2026-11-06). Since exploration switched to explore_lite, GitHub Actions builds the packages and runs the full mock mission in a ROS 2 Jazzy container (2026-11-11); all offline tests pass. In the team repository the workflows are `.github/workflows/navigation-*.yml` at the repository root (see [CI](#ci)). Not yet tested in Gazebo or on the real robot.**
+**Status: builds on the lab ROS 2 Jazzy computer and runs the full mock mission (2026-11-06). Since exploration switched to explore_lite, GitHub Actions builds the packages and runs the full mock mission in a ROS 2 Jazzy container (2026-11-11); all offline tests pass. Not yet tested in Gazebo or on the real robot.**
 Navigation parameters are set for the Leo Rover (Jazzy, `/cmd_vel`, `/wheel_odom_with_covariance`) and the RPLIDAR A2M12. Values marked MEASURE (outline, lidar mounting position, etc.) still have to be measured. The block colours are chosen as red, green and blue, but the code does not depend on specific colours; block and bin positions are not preset and are reported by vision at run time.
 
 ## Try the scheduling logic without Gazebo
 
-From this folder:
+From the repository root (team repository: from `ws_main/src/navigation_and_tasks`):
 
 ```bash
-cd <team-repo>/ws_main/src/navigation_and_tasks
 pip install pyyaml
 PYTHONPATH=src/leo_task_scheduler python3 -m leo_task_scheduler.dry_run
 PYTHONPATH=src/leo_task_scheduler python3 -m unittest discover -s tests -v
@@ -40,7 +40,7 @@ These commands start no ROS and connect to no robot, so they work when the simul
 | RQ4.2.1 No contact in a gap 100 mm wider than the robot | footprint + 0.02 m padding + inflation | Configured, outline to be measured |
 | RQ4.2.2 Stop or go around obstacles on the path | MPPI CostCritic (footprint) + collision_monitor | Configured, real robot pending |
 | RQ4.5.1 Recover if it moves less than 5 cm in 30 s | progress_checker + recovery actions of the default behaviour tree | Configured, real robot pending |
-| RQ1.2.1 / RQ1.3.1 Object ≤ 250 mm from the arm | perception bridge computes the parking pose (approach.py) + goal checker 0.08 m | Offline tests pass; **geometric margin is small, arm mounting position and podium size need confirming** |
+| RQ1.2.1 / RQ1.3.1 Object ≤ 250 mm from the arm | perception bridge computes the parking pose (approach.py) + goal checker 0.05 m | Offline tests pass; **geometric margin is small, arm mounting position and podium size need confirming** |
 | RQ4.1.1 Search until all three blocks are found | explore_lite (m-explore-ros2) + `explore_coverage` camera coverage gate (see docs/exploration.md); legacy explorer `explorer:=legacy` | Offline mock and Jazzy mock mission pass, real robot pending |
 | C2 20-minute limit | scheduler timer `mission_time_limit_sec`, stops when it runs out | Offline tests pass, real robot pending |
 | RQ4.4.1 Return to the start if the search ends with blocks missing | coverage gate reports the end of the search → scheduler RETURNING_HOME (`when_search_exhausted: return_home`) | Offline tests pass, real robot pending |
@@ -58,39 +58,50 @@ These commands start no ROS and connect to no robot, so they work when the simul
 - [Vision → navigation: perception bridge and detection interface](docs/perception-bridge.md)
 - [Verification test procedure (RQ1 / RQ4, for the final traffic-light analysis)](docs/verification.md)
 - [Mock mission (the whole flow without a robot)](docs/mock-mission.md)
+- [Gazebo simulation of the whole mission](docs/simulation.md)
+- [Target log: object_pose and approach_pose over time (CSV, table, RViz / Gazebo markers)](docs/target-log.md)
 - [Parameters and requirements](config/README.md)
 - [Debug maps](maps/README.md)
-- Code documentation (Doxygen, RQ8.2): generated from the docstrings in the code by the `Navigation – Doxygen` workflow; download the `navigation-doxygen-html` artifact from its latest run on the Actions tab. To build locally from this folder: `sudo apt install doxygen graphviz && doxygen Doxyfile`, then open `docs/doxygen/html/index.html`
+- [Code documentation (Doxygen, RQ8.2)](https://shine574269.github.io/leo-rover-navigation/): generated from the docstrings in the code and updated by the doxygen.yml GitHub Actions workflow after each push to main (team repository: download the `navigation-doxygen-html` artifact of the `Navigation – Doxygen` workflow). To build locally: `sudo apt install doxygen graphviz && doxygen Doxyfile`, then open `docs/doxygen/html/index.html`
 
 ## Course references
 
 - [Task 8: Mapping and Navigation](https://github.com/UoMMScRobotics/UOMDocumentationForLeoRover/blob/main/Task08_Mapping_and_Navigation/MappingAndNavigation.md)
 - Design Requirements Analysis Coursework v2.0: autonomously retrieve coloured objects and put them into the colour-matched storage bins at the start.
 
-This folder covers navigation and task scheduling only, not the whole autonomous pick-and-place system. The licence is still to be chosen by the team (TODO in package.xml).
+This repository covers part of the system only and is not yet a complete autonomous pick-and-place system. The licence is still to be chosen by the team (TODO in package.xml).
 
-## Building in ws_main
+## Building and updating
 
-Build from `ws_main`. `--base-paths src/navigation_and_tasks` builds only these packages, so the build does not depend on the other packages in `ws_main` (`main_bringup` needs `leo_description`, which is not in the repository yet). Once the whole of `ws_main` builds, the option can be dropped.
+In this repository:
 
 ```bash
-cd <team-repo>/ws_main            # your clone of AtlantaEmrys2002/MSc-Robotics-Robot-System-Design-Project
+cd ~/leo_ws/leo-rover-navigation
+git pull
+rm -rf build install log        # only if the build behaves oddly
+colcon build --symlink-install
+```
+
+In the team repository, build from `ws_main`. `--base-paths src/navigation_and_tasks` builds only these packages, so the build does not depend on the rest of `ws_main`:
+
+```bash
+cd <team-repo>/ws_main
 source /opt/ros/jazzy/setup.bash
 rosdep install --from-paths src/navigation_and_tasks/src --ignore-src -r -y
 colcon build --symlink-install --base-paths src/navigation_and_tasks
 source install/setup.bash
 ```
 
-After `git pull`, rebuild the same way; if the build behaves oddly, delete `ws_main/build`, `ws_main/install` and `ws_main/log` first.
+## Team repository
 
-## CI
+`ws_main/src/navigation_and_tasks` in [AtlantaEmrys2002/MSc-Robotics-Robot-System-Design-Project](https://github.com/AtlantaEmrys2002/MSc-Robotics-Robot-System-Design-Project) is an exact copy of this repository without `.github` (GitHub runs workflows only from the repository root). To update it, commit and push here first, then:
 
-GitHub only runs workflows from `.github/workflows` at the repository root, so the navigation workflows live there and only run when something under `ws_main/src/navigation_and_tasks/` (or the workflows themselves) changes:
+```bash
+git clone https://github.com/AtlantaEmrys2002/MSc-Robotics-Robot-System-Design-Project.git ~/team-repo   # once
+tools/sync_to_team_repo.sh ~/team-repo            # new branch from the team's main + one commit
+cd ~/team-repo && git push -u origin <branch>     # the script prints the branch name
+```
 
-| Workflow | What it does | When |
-| --- | --- | --- |
-| `navigation-tests.yml` (Navigation – tests) | Offline tests and syntax check, no ROS | Every push / pull request touching this folder |
-| `navigation-ros-jazzy.yml` (Navigation – ROS 2 Jazzy mock mission) | Builds the packages in a `ros:jazzy-ros-base` container and runs the full mock mission until `COMPLETED / all_delivered` | Push / pull request: one run (explore_lite, square arena). Run it by hand (Actions → Run workflow) for all four variants |
-| `navigation-doxygen.yml` (Navigation – Doxygen) | Builds the code documentation and uploads it as an artifact | Every push / pull request touching this folder |
+and open a pull request on GitHub for the integration lead to merge. The script replaces the whole folder, so make changes here, not in the team copy.
 
-The full mock mission takes about 20 minutes per variant. The team repository is private, so Actions minutes are limited; that is why push and pull request only run one variant.
+CI in the team repository: `.github/workflows/navigation-tests.yml` (offline tests), `navigation-ros-jazzy.yml` (full mock mission in a ROS 2 Jazzy container) and `navigation-doxygen.yml` at its root, the same as `scheduler.yml`, `ros-jazzy.yml` and `doxygen.yml` here with paths under `ws_main/src/navigation_and_tasks`. They run only when that folder changes.

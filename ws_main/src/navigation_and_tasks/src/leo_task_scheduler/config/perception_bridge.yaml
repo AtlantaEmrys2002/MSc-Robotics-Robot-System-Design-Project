@@ -9,6 +9,10 @@ perception_bridge:
     # Millicent's format: positions are "relative to the centre of the robot".
     default_frame: base_link       # CHECK: used when DetectionArray.header.frame_id is empty
     bin_types: [Bin]               # CHECK: which perception `type` value(s) mean a bin
+    # Perception gives the near surface of an object; the centre is this much further along
+    # the line of sight. CHECK with Millicent: 0.0 if her positions are already centres.
+    bin_centre_offset_m: 0.10      # about half the bin width (MEASURED outer width 0.206 m)
+    block_centre_offset_m: 0.02    # about half a block
     # Colour grouping (colours not known in advance; blocks go to the bin of the same group)
     hue_max: 180.0                 # CHECK: OpenCV hue 0-180 (use 360.0 for 0-360)
     sv_max: 255.0                  # CHECK: OpenCV s/v 0-255 (use 1.0 for 0-1)
@@ -33,6 +37,23 @@ perception_bridge:
     arm_base_x_m: 0.15             # MEASURE with Mitesha/Elkiya: arm base ahead of base_footprint
     max_reach_m: 0.25              # RQ1.2.1 / RQ1.3.1
     podium_radius_m: 0.15          # CHECK with stakeholder: half size of the podiums
-    bin_radius_m: 0.15             # CHECK: half size of the bins (20 cm opening, A20)
+    bin_radius_m: 0.15             # keep-out round a bin centre: half its diagonal (MEASURED
+                                   # outer width 0.206 m, opening 0.151 m, height 0.205 m)
+    # The bins are lower than the lidar plane (MEASURED 0.258 m), so they are not in the map.
+    # Confirmed bins and blocks (podiums) are given to the Nav2 costmaps as obstacle points
+    # (~/virtual_obstacles, obstacle layer source "virtual" in nav2_params.yaml). The disc is
+    # smaller than the object so that the parking pose next to it stays free in the costmap
+    # (5 cm cells); the inflation layer keeps paths away from it. 0.0 disables.
+    bin_obstacle_radius_m: 0.05
+    podium_obstacle_radius_m: 0.05 # CHECK: podium height against the lidar plane
+    # A bin's position follows its newest detections and is registered again when it changes
+    # by 2 cm; the scheduler uses the newest position for the drop (CHECKING_BIN).
+    bin_refresh_period_sec: 1.0
+    # The colours the team chose: blocks and bins are reported under these names (red block
+    # -> red bin). Colours too far from all of them fall back to similarity matching.
+    # Hue centres in the same units as hue_max (OpenCV: red 0, green 60, blue 120).
+    colour_names: [red, green, blue]
+    colour_hues: [0.0, 60.0, 120.0]
+    colour_name_tolerance: 25.0    # larger hue difference -> "unknown"
     tf_timeout_sec: 0.5            # how long a detection frame may wait for its TF
     use_sim_time: false

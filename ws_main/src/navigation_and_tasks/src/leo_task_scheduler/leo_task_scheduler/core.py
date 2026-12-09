@@ -2,7 +2,15 @@
 
 Mission flow (requirement IDs refer to the Team 8 DR spreadsheet):
 
-    IDLE --start--> SEARCHING            explore until a target is reported (RQ4.1.1)
+    IDLE --start--> SURVEYING_BINS       (survey_bins=True) first look round on the spot at
+                                         the start, where the bins are (A6, C4), so that their
+                                         colours and positions are recorded before the search
+                                         (RQ4.3.1, CONOPS "Locate Starting Area and Storage
+                                         Bins"); ends when expected_bins bins are registered
+                                         or after one full turn, whatever was found
+    SURVEYING_BINS --> SEARCHING
+    IDLE --start--> SEARCHING            (survey_bins=False) explore at once
+    SEARCHING: explore until a target is reported (RQ4.1.1)
     SEARCHING --target--> NAVIGATING_TO_OBJECT --> PICKING
     PICKING --> NAVIGATING_TO_BIN        bin position already registered (RQ4.3, RQ4.3.1)
             \\-> NAVIGATING_TO_BIN_AREA --> WAITING_FOR_BIN   bin not seen yet: drive to the
@@ -19,6 +27,13 @@ Mission flow (requirement IDs refer to the Team 8 DR spreadsheet):
     PICKING --failed grasp--> PICKING    up to max_pick_retries further attempts, then the
                                          block is given up and the search goes on (RQ2.4.1)
     PLACING --block dropped--> SEARCHING the block is searched for and picked again (RQ2.4)
+    NAVIGATING_TO_BIN --> CHECKING_BIN --> PLACING
+                                         on arrival the newest bin position from the camera
+                                         is used for the drop (the bin opening is small and
+                                         the lidar may not see the bin at all); if it differs
+                                         from the position the parking pose was planned for
+                                         by more than bin_recheck_move_m, the robot parks
+                                         again first (max_bin_reapproaches times)
     any state --time_up()--> COMPLETED   mission time limit (C2, 20 min) reached: stop
 
 Options: return_home=True also drives back to the start after the last block;
@@ -28,16 +43,17 @@ on_exhausted='keep_searching' keeps searching until the time limit instead.
 Any state can be latched into STOPPED (stop request) or ERROR (failure). There is no
 automatic restart, no skipping of payload confirmation and no unbounded retry.
 
-Block and bin colours are NOT known before the mission: by default any colour name that
-perception reports is accepted, and a block is delivered to the bin reported with the same
-(case-insensitive) colour name. A colour list can still be given to restrict the names.
+A block is delivered to the bin registered under the same (case-insensitive) colour name.
+The team chose red, green and blue, and the perception bridge reports blocks and bins under
+those names; any other name is accepted too (the bridge falls back to a per-block key when a
+colour cannot be named). A colour list can still be given to restrict the names.
 
 Exploration runs in the background while SEARCHING. The scheduler only asks for it to be
 resumed ('explore') or paused ('pause_explore'); a separate explorer decides where to go and
 reports "no reachable unexplored area left" through close_input().
 """
 from dataclasses import dataclass, replace
-from math import isfinite, pi
+from math import hypot, isfinite, pi
 
 HALTED = ('STOPPED', 'ERROR', 'COMPLETED')
 
@@ -114,7 +130,8 @@ class Scheduler:
 
     def __init__(self, colors=None, bins=None, home=Pose(0.0, 0.0, 0.0), expected_targets=3,
                  max_nav_retries=1, explore=True, return_home=False,
-                 on_exhausted='return_home', max_pick_retries=3):
+                 on_exhausted='return_home', max_pick_retries=3, survey_bins=False,
+                 expected_bins=3, bin_recheck_move_m=0.04, max_bin_reapproaches=1):
         """Create a scheduler in the IDLE state.
 
         @param colors            Optional list of accepted colour labels (None: accept any).
@@ -126,6 +143,11 @@ class Scheduler:
         @param return_home       Drive back to the start after the last block.
         @param on_exhausted      'return_home' | 'stop' | 'keep_searching' when the search ends.
         @param max_pick_retries  Further grasp attempts after a failed pick (RQ2.4.1).
+        @param survey_bins       Look round at the start for the bins before searching.
+        @param expected_bins     Number of bins; the survey ends once this many are known.
+        @param bin_recheck_move_m   Park again if the bin is found this far (m) from where
+                                    the parking pose was planned for.
+        @param max_bin_reapproaches Number of times to park again at a bin per delivery.
         """
         if colors:
             if not all(isinstance(c, str) and c.strip() for c in colors):
@@ -142,6 +164,10 @@ class Scheduler:
             raise ValueError('on_exhausted must be one of ' + ', '.join(ON_EXHAUSTED))
         if max_nav_retries < 0 or max_pick_retries < 0:
             raise ValueError('Retry counts must be nonnegative')
+        if expected_bins < 1:
+            raise ValueError('expected_bins must be at least 1')
+        if bin_recheck_move_m <= 0 or max_bin_reapproaches < 0:
+            raise ValueError('Invalid bin re-check settings')
         self.bins = {}
         for color, item in (bins or {}).items():
             if not isinstance(item, Bin) or item.color != color:
@@ -155,6 +181,10 @@ class Scheduler:
         self.return_home = return_home
         self.on_exhausted = on_exhausted
         self.max_pick_retries = max_pick_retries
+        self.survey_bins = survey_bins
+        self.expected_bins = expected_bins
+        self.bin_recheck_move = bin_recheck_move_m
+        self.max_bin_reapproaches = max_bin_reapproaches
         self.state = 'IDLE'
         self.queue = []
         self.seen = set()
@@ -171,7 +201,10 @@ class Scheduler:
         self._token = 0
         self._nav_retries = 0
         self._pick_retries = 0
-        self._look_turns = 0  # 45 degree turns made while waiting for an unseen bin
+        self._look_turns = 0  # 45 degree turns made while surveying / waiting for a bin
+        self._bin_update = None      # newest position of the bin being driven to
+        self._approached_bin = None  # bin position the current parking pose was planned for
+        self._bin_reapproaches = 0
 
     # ----- inputs from other modules -------------------------------------------------
 
@@ -204,17 +237,23 @@ class Scheduler:
         if not isinstance(item, Bin):
             raise ValueError('Expected a Bin')
         item = replace(item, color=self._check_color(item.color))
-        if (self.active is not None and self.active.color == item.color
-                and self.state in ('NAVIGATING_TO_BIN', 'PLACING')):
-            raise ValueError('Bin is in use; cannot move it now')
+        if self.active is not None and self.active.color == item.color:
+            if self.state == 'NAVIGATING_TO_BIN':
+                # Driving to this bin: keep the goal, use the newer position on arrival
+                # (CHECKING_BIN). The camera sees the bin better the closer the robot is.
+                self._bin_update = item
+                return item
+            if self.state == 'PLACING':
+                raise ValueError('Bin is in use; cannot move it now')
         self.bins[item.color] = item
         return item
 
     def start(self):
-        """Start the mission: IDLE -> SEARCHING. Only allowed once."""
+        """Start the mission: IDLE -> SURVEYING_BINS (or SEARCHING). Only allowed once."""
         if self.state != 'IDLE':
             raise ValueError('Mission can only start once')
-        self.state = 'SEARCHING'
+        self._look_turns = 0
+        self.state = 'SURVEYING_BINS' if self.survey_bins else 'SEARCHING'
 
     def close_input(self):
         """The explorer reports that no reachable unexplored area is left.
@@ -271,6 +310,14 @@ class Scheduler:
         """
         if self.pending or self.state in HALTED or self.state == 'IDLE':
             return None
+        if self.state == 'SURVEYING_BINS':
+            # The bins are next to the start (A6, C4) but may be beside or behind the
+            # forward camera: turn on the spot in 45 degree steps, one full turn at most.
+            if len(self.bins) < self.expected_bins and self._look_turns < 7:
+                self._look_turns += 1
+                yaw = self.home.yaw + self._look_turns * pi / 4
+                return self._issue('navigate', pose=Pose(self.home.x, self.home.y, yaw))
+            self.state = 'SEARCHING'   # missing bins are looked for again when needed
         if self.state == 'WAITING_FOR_BIN':
             if self.active.color not in self.bins:
                 # The bins are next to the start but may be behind a forward-looking
@@ -282,6 +329,20 @@ class Scheduler:
                 yaw = self.home.yaw + self._look_turns * pi / 4
                 return self._issue('navigate', self.active, Pose(self.home.x, self.home.y, yaw))
             self.state = 'NAVIGATING_TO_BIN'
+        if self.state == 'CHECKING_BIN':
+            # Arrived at the bin: take the newest position seen on the way. Park again if
+            # the bin is not where the parking pose was planned for.
+            if self._bin_update is not None:
+                self.bins[self._bin_update.color] = self._bin_update
+                self._bin_update = None
+            now, old = self.bins[self.active.color].bin_pose, self._approached_bin
+            moved = old is not None and hypot(now.x - old.x, now.y - old.y)
+            if moved and moved > self.bin_recheck_move \
+                    and self._bin_reapproaches < self.max_bin_reapproaches:
+                self._bin_reapproaches += 1
+                self.state = 'NAVIGATING_TO_BIN'
+            else:
+                self.state = 'PLACING'
         if self.state == 'SEARCHING':
             if len(self.completed) >= self.expected_targets:
                 self._all_delivered()
@@ -316,6 +377,8 @@ class Scheduler:
             'PLACING': ('place', bin_item and bin_item.approach_pose),
         }
         operation, pose = operations[self.state]
+        if self.state == 'NAVIGATING_TO_BIN' and bin_item is not None:
+            self._approached_bin = bin_item.bin_pose
         return self._issue(operation, self.active, pose)
 
     # ----- results ---------------------------------------------------------------------
@@ -372,6 +435,9 @@ class Scheduler:
             else:
                 self.fail(message or 'Manipulation failed or payload state inconsistent')
                 return True
+        elif not success and self.state == 'SURVEYING_BINS':
+            self.state = 'SEARCHING'   # a failed survey turn is not a mission failure
+            return True
         elif not success:
             if self._nav_retries < self.max_nav_retries:
                 self._nav_retries += 1
@@ -383,6 +449,8 @@ class Scheduler:
         return True
 
     def _advance(self):
+        if self.state == 'SURVEYING_BINS':
+            return   # next survey turn (or the end of the survey) in next_command()
         if self.state == 'NAVIGATING_TO_OBJECT':
             self.state = 'PICKING'
         elif self.state == 'PICKING':
@@ -392,8 +460,9 @@ class Scheduler:
             self.state = 'WAITING_FOR_BIN'
             self._look_turns = 0
         elif self.state == 'NAVIGATING_TO_BIN':
-            self.state = 'PLACING'
+            self.state = 'CHECKING_BIN'
         elif self.state == 'PLACING':
+            self._bin_reapproaches = 0
             self.completed.append(self.active.object_id)
             self.active = None
             self.state = 'SEARCHING'

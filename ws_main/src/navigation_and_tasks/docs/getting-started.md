@@ -18,13 +18,24 @@ Check the topics, TF and lidar with the commands in [interfaces.md](interfaces.m
 sudo apt update
 sudo apt install ros-jazzy-navigation2 ros-jazzy-nav2-bringup \
   ros-jazzy-slam-toolbox ros-jazzy-laser-filters ros-jazzy-robot-localization python3-colcon-common-extensions
+git clone https://github.com/Shine574269/leo-rover-navigation.git
+cd leo-rover-navigation
+source /opt/ros/jazzy/setup.bash
+rosdep install --from-paths src --ignore-src -r -y   # also installs nav2_costmap_2d, map_msgs etc. for explore_lite
+colcon build --symlink-install
+source install/setup.bash
+ros2 launch leo_rover_navigation navigation.launch.py --show-args
+```
+
+From the team repository instead (`ws_main/src/navigation_and_tasks`):
+
+```bash
 git clone https://github.com/AtlantaEmrys2002/MSc-Robotics-Robot-System-Design-Project.git team-repo
 cd team-repo/ws_main
 source /opt/ros/jazzy/setup.bash
-rosdep install --from-paths src/navigation_and_tasks/src --ignore-src -r -y   # also installs nav2_costmap_2d, map_msgs etc. for explore_lite
+rosdep install --from-paths src/navigation_and_tasks/src --ignore-src -r -y
 colcon build --symlink-install --base-paths src/navigation_and_tasks
 source install/setup.bash
-ros2 launch leo_rover_navigation navigation.launch.py --show-args
 ```
 
 ## 3. Start the robot and the lidar first
@@ -81,7 +92,6 @@ For every test, note the Git commit and any parameters you changed.
 ## 6. Checks without ROS
 
 ```bash
-cd team-repo/ws_main/src/navigation_and_tasks
 pip install pyyaml
 PYTHONPATH=src/leo_task_scheduler python3 -m unittest discover -s tests -v
 ```

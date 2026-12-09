@@ -197,10 +197,52 @@ class BinRegistrationTests(Base):
         self.begin()
         self.run_ok('navigate')
         self.run_ok('pick', True)
-        self.s.next_command()  # navigating to the blue bin
-        with self.assertRaises(ValueError):
-            self.s.register_bin(bin_for('blue', 1.5))
+        command = self.s.next_command()  # navigating to the blue bin
+        # On the way: accepted, but the goal is kept; used on arrival (next tests).
+        self.s.register_bin(bin_for('blue', 1.5))
+        self.assertEqual(self.s.bins['blue'], newer)
         self.s.register_bin(bin_for('red', 0.0))  # other colours are fine
+        self.s.finish(command.token, True)
+        self.s.max_bin_reapproaches = 0
+        self.assertEqual(self.s.next_command().operation, 'place')
+        with self.assertRaises(ValueError):       # not while the arm is placing
+            self.s.register_bin(bin_for('blue', 1.6))
+
+    def to_the_bin(self):
+        """Known blue bin at 1.0, block picked, navigation to the bin issued."""
+        self.s.register_bin(bin_for('blue', 1.0))
+        self.begin()
+        self.run_ok('navigate')
+        self.run_ok('pick', True)
+        return self.s.next_command()
+
+    def test_newest_bin_position_is_used_for_the_drop(self):
+        """Seen slightly elsewhere on the way (camera only: the lidar may not see the
+        bin): no second parking move, but the drop uses the new position."""
+        command = self.to_the_bin()
+        newer = bin_for('blue', 1.03)
+        self.s.register_bin(newer)
+        self.s.finish(command.token, True)
+        self.assertEqual(self.s.state, 'CHECKING_BIN')
+        self.assertEqual(self.s.next_command().operation, 'place')
+        self.assertEqual(self.s.bins['blue'], newer)
+
+    def test_parks_again_once_if_the_bin_is_somewhere_else(self):
+        command = self.to_the_bin()
+        newer = bin_for('blue', 1.2)
+        self.s.register_bin(newer)
+        self.s.finish(command.token, True)
+        again = self.s.next_command()
+        self.assertEqual((again.operation, again.pose), ('navigate', newer.approach_pose))
+        self.s.register_bin(bin_for('blue', 1.4))     # moves again: no third approach
+        self.s.finish(again.token, True)
+        self.assertEqual(self.s.next_command().operation, 'place')
+        self.assertEqual(self.s.bins['blue'], bin_for('blue', 1.4))
+
+    def test_unchanged_bin_goes_straight_to_placing(self):
+        command = self.to_the_bin()
+        self.s.finish(command.token, True)
+        self.assertEqual(self.s.next_command().operation, 'place')
 
     def test_unknown_colour_bin_rejected(self):
         with self.assertRaises(ValueError):
@@ -460,3 +502,67 @@ class SafetyTests(Base):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class BinSurveyTests(unittest.TestCase):
+    """Start-up survey: look round at the start for the bins before searching."""
+
+    def make(self, **kwargs):
+        options = dict(expected_targets=1, explore=True, survey_bins=True, expected_bins=3)
+        options.update(kwargs)
+        return Scheduler(**options)
+
+    def test_turns_on_the_spot_until_all_bins_known(self):
+        s = self.make()
+        s.start()
+        self.assertEqual(s.state, 'SURVEYING_BINS')
+        yaws = []
+        for k, color in enumerate(('red', 'green', 'blue')):
+            command = s.next_command()
+            self.assertEqual(command.operation, 'navigate')
+            self.assertEqual((command.pose.x, command.pose.y), (0.0, 0.0))
+            yaws.append(command.pose.yaw)
+            s.register_bin(bin_for(color, k))
+            s.finish(command.token, True)
+        self.assertEqual(s.next_command().operation, 'explore')   # 3 bins: search now
+        self.assertEqual(s.state, 'SEARCHING')
+        self.assertAlmostEqual(yaws[1] - yaws[0], 3.14159 / 4, places=4)
+
+    def test_at_most_one_full_turn_then_search(self):
+        s = self.make()
+        s.start()
+        turns = 0
+        while s.state == 'SURVEYING_BINS':
+            command = s.next_command()
+            if command.operation != 'navigate':
+                break
+            turns += 1
+            s.finish(command.token, True)
+        self.assertEqual(turns, 7)          # 8 headings with the starting one
+        self.assertEqual(s.state, 'SEARCHING')
+
+    def test_failed_turn_ends_the_survey_not_the_mission(self):
+        s = self.make()
+        s.start()
+        command = s.next_command()
+        s.finish(command.token, False)
+        self.assertEqual(s.state, 'SEARCHING')
+        self.assertEqual(s.next_command().operation, 'explore')
+
+    def test_block_seen_during_survey_waits(self):
+        s = self.make()
+        s.start()
+        s.submit(Target('a', 'red', Pose(3, 0, 0), Pose(2, 0, 0)))
+        command = s.next_command()
+        self.assertEqual(s.state, 'SURVEYING_BINS')
+        s.register_bin(bin_for('red', 0.0))
+        s.finish(command.token, True)
+        for color in ('green', 'blue'):
+            s.register_bin(bin_for(color, 1.0))
+        self.assertEqual(s.next_command().pose, Pose(2, 0, 0))   # straight to the block
+        self.assertEqual(s.state, 'NAVIGATING_TO_OBJECT')
+
+    def test_off_by_default(self):
+        s = Scheduler()
+        s.start()
+        self.assertEqual(s.state, 'SEARCHING')

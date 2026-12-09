@@ -7,7 +7,6 @@ The mock world `mock_world` replaces the real modules with a fake SLAM map, TF, 
 ## Without ROS: offline end-to-end tests
 
 ```bash
-cd <team-repo>/ws_main/src/navigation_and_tasks
 pip install pyyaml
 PYTHONPATH=src/leo_task_scheduler python3 -m unittest tests.test_mock_mission -v
 PYTHONPATH=src/leo_task_scheduler:tests python3 -m unittest tests.test_explore_lite -v   # explore_lite version
@@ -19,18 +18,19 @@ The tests run a full mission: explore an unknown arena → find the blocks (rand
 
 ```bash
 export ROS_DOMAIN_ID=77          # set in every terminal, keeps away from the real robot
-cd <team-repo>/ws_main
 source /opt/ros/jazzy/setup.bash
-colcon build --symlink-install --base-paths src/navigation_and_tasks && source install/setup.bash
+colcon build --symlink-install && source install/setup.bash
 ros2 launch leo_task_scheduler mock_mission.launch.py rviz:=true
 ```
+
+(In the team repository: from `ws_main`, with `colcon build --symlink-install --base-paths src/navigation_and_tasks`.)
 
 `rviz:=true` also opens RViz (leave it out if you don't need to watch). `layout:=l_shape` or `layout:=irregular` switches to an L-shaped or irregular arena (slanted walls, a notch); the default is `square`. The robot never knows the arena shape in advance. Exploration uses explore_lite by default; add `explorer:=legacy` to switch back to the old Python explorer for comparison.
 
 In another terminal:
 
 ```bash
-export ROS_DOMAIN_ID=77 && cd <team-repo>/ws_main && source install/setup.bash
+export ROS_DOMAIN_ID=77 && source install/setup.bash
 ros2 service call /task_scheduler/start std_srvs/srv/Trigger '{}'
 ros2 topic echo /task_scheduler/status         # scheduler status
 ros2 topic echo /explore_coverage/status       # exploration status (pass number, coverage fraction)
@@ -81,7 +81,7 @@ The target is the last point of Nav2's global path `/plan`, so goals from both t
 
 - 8 × 8 m arena with walls all around (visible to the lidar, like the real arena); the start is at the map origin facing +x. The explorer does **not** know the arena size (no `bounds`); the boundary comes only from the nets the lidar has scanned. A few walls inside hide some blocks from the start (A19, C3);
 - Three blocks on podiums and three bins near the start, not in a straight line (C4);
-- **Random block colours**: the real colours are chosen as red, green and blue, but the code does not depend on specific colours, so the mock picks three random colours at each start to check this, with hues at least 40° apart; in about one run in four, one block is white or black. A bin has the same hue as its block but is matte (lower saturation and brightness), and the bin order is random too. Terminal A prints the colours at the start, e.g. `MOCK colours (seed 4187; ...)`. To repeat a run, set `colour_seed` to the printed number; for the fixed orange, purple and yellow set, set `block_colours: fixed`;
+- **Block colours**: by default the mock uses the colours the team chose, red, green and blue (`block_colours: rgb`); each bin has the same colour as its block but is matte, and the red bin's hue is on the other side of the hue wrap (178 vs 2). The code does not depend on specific colours, so `block_colours: random` picks three random colours at each start instead, with hues at least 40° apart; in about one run in four, one block is white or black. Terminal A prints the colours at the start, e.g. `MOCK colours (seed 4187; ...)`. To repeat a random run, set `colour_seed` to the printed number; for the fixed orange, purple and yellow set, set `block_colours: fixed`;
 - **No map loaded in advance**: the mock world knows the whole arena (it has to, to simulate it), but `/map` only contains what the lidar has scanned so far plus a ring of unknown cells, and it keeps growing during exploration, like slam_toolbox. The robot learns the arena's size, shape and boundary only from this growing map;
 - Lidar: 12 m ray casting; camera: 2.5 m, 80° forward, with occlusion, publishing detections at 5 Hz on `/perception/detections` (robot frame);
 - Fake Nav2: if the goal is in free space and reachable, it plans an A* path around walls and drives along the polyline (0.5 m/s); if the goal is inside an obstacle or walled in, it fails. A new goal pre-empts the current one, as in Nav2;

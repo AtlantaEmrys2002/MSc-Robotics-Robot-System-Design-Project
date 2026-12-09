@@ -28,6 +28,14 @@ HUE_NAMES = ((0, 'red'), (12, 'orange'), (27, 'yellow'), (50, 'green'), (85, 'cy
              (110, 'blue'), (140, 'purple'), (165, 'pink'), (180, 'red'))
 
 
+# The colours the team chose (agreed with the stakeholder): red, green and blue blocks and
+# bins. (name, block_hsv, bin_hsv), OpenCV ranges. The red bin's hue (178) is on the other
+# side of the hue circle from the red block's (2), as real red often is; the bins are matte.
+RGB_COLOURS = [('red', (2.0, 220.0, 210.0), (178.0, 165.0, 165.0)),
+               ('green', (60.0, 200.0, 190.0), (63.0, 150.0, 150.0)),
+               ('blue', (117.0, 210.0, 200.0), (114.0, 160.0, 160.0))]
+
+
 def hue_name(h):
     """Rough colour name of an OpenCV hue (0-180), only for logs."""
     return min(HUE_NAMES, key=lambda item: abs(item[0] - h % 180))[1]
@@ -134,8 +142,9 @@ class World:
     robot: list = field(default_factory=lambda: [0.0, 0.0, 0.0])
     things: list = field(default_factory=list)
     layout: str = 'square'        # see LAYOUTS
-    # None: the fixed orange / purple / yellow set. An int: random colours from that seed,
-    # because the real block colours are not known before the mission.
+    # None: the fixed orange / purple / yellow set. An int: random colours from that seed
+    # (checks that nothing depends on particular colours). colours=RGB_COLOURS: the red /
+    # green / blue set the team chose.
     colour_seed: object = None
     colours: object = None   # explicit [(name, block_hsv, bin_hsv)] x 3 (tests)
 

@@ -164,3 +164,24 @@ class ColourFeature:
             out.n += f.n
         return out
 
+
+def colour_name(feature, names, hues, max_distance, unknown='unknown'):
+    """Name of the closest chosen colour for a ColourFeature, for display and logs.
+
+    The team chose the block colours (red, green, blue), so a measured hue can be named.
+    Used to report blocks and bins under these names (colour_keys.py); the colour
+    similarity above is the fallback when a hue is too far from every chosen colour.
+
+    @param feature       ColourFeature (or None).
+    @param names, hues   Chosen colour names and their hue centres (same units as hue_max,
+                         OpenCV: red 0, green 60, blue 120).
+    @param max_distance  Largest hue difference to accept a name.
+    @return the name, or `unknown` (also for achromatic or empty features).
+    """
+    if feature is None or not feature.chromatic or len(names) != len(hues) or not names:
+        return unknown
+    h, hmax = feature.hue, feature.hue_max
+    best = min(zip(names, hues),
+               key=lambda nh: min(abs(h - nh[1]) % hmax, hmax - abs(h - nh[1]) % hmax))
+    d = abs(h - best[1]) % hmax
+    return best[0] if min(d, hmax - d) <= max_distance else unknown

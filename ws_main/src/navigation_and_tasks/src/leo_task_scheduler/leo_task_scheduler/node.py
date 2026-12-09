@@ -26,6 +26,9 @@ from .geometry import apply_transform
 
 NOT_SET = [float('nan')] * 5
 INSTANT = ('explore', 'pause_explore', 'shutdown')
+# States in which the robot turns on the spot and dwells at each heading so that perception
+# can confirm a bin (several frames) before it turns further.
+LOOKING = ('SURVEYING_BINS', 'WAITING_FOR_BIN')
 
 
 class SchedulerNode(Node):
@@ -75,7 +78,13 @@ class SchedulerNode(Node):
             # (default), 'stop' (where it is) or 'keep_searching' (until the time limit).
             on_exhausted=self.declare_parameter('when_search_exhausted', 'return_home').value,
             # RQ2.4.1: further grasp attempts before giving a block up.
-            max_pick_retries=self.declare_parameter('max_pick_retries', 3).value)
+            max_pick_retries=self.declare_parameter('max_pick_retries', 3).value,
+            # Look round at the start for the bins (next to the start, A6 / C4) before
+            # searching, so their colours and positions are known first (RQ4.3.1).
+            survey_bins=self.declare_parameter('survey_bins_at_start', True).value,
+            expected_bins=self.declare_parameter('expected_bins', 3).value,
+            bin_recheck_move_m=self.declare_parameter('bin_recheck_move_m', 0.04).value,
+            max_bin_reapproaches=self.declare_parameter('max_bin_reapproaches', 1).value)
         # RQ2.1.2: block and bin positions are given to the manipulator in the robot
         # frame F_R. Empty string: send them in the global frame instead.
         self.manip_frame = self.declare_parameter('manipulator_input_frame', 'base_link').value
@@ -96,6 +105,8 @@ class SchedulerNode(Node):
         # Looking around for an unseen bin: stay at each 45 degree step long enough for
         # perception to confirm the bin (several frames) before turning further.
         self.look_dwell = self.declare_parameter('look_dwell_sec', 2.0).value
+        # Wait this long at the bin for the newest camera position before placing.
+        self.bin_check = self.declare_parameter('bin_check_sec', 1.5).value
         if not self.frame or not all(
                 math.isfinite(x) and x > 0 for x in (
                     self.server_timeout, self.action_timeout, self.max_age, self.bin_wait)):
@@ -205,6 +216,8 @@ class SchedulerNode(Node):
         response = self.trigger(self.core.start, response)
         if response.success:
             self.started_at = time.monotonic()
+            if self.core.state == 'SURVEYING_BINS':
+                self.look_until = time.monotonic() + self.look_dwell  # first: straight ahead
         return response
 
     def elapsed(self):
@@ -362,15 +375,20 @@ class SchedulerNode(Node):
                 self.command = None
             return
         if self.command is None:
-            if self.core.state == 'WAITING_FOR_BIN' and time.monotonic() < self.look_until:
+            if self.core.state in LOOKING and time.monotonic() < self.look_until:
                 return  # still looking in this direction
+            if self.core.state == 'CHECKING_BIN' and time.monotonic() < self.look_until:
+                return  # waiting for the newest bin position from the camera
             self.command = self.core.next_command()
             if self.command is None:
                 return
-            if self.core.state == 'WAITING_FOR_BIN' and self.command.operation == 'navigate':
-                self.get_logger().info('Looking for the %s bin: turning to %.0f deg'
-                                       % (self.command.target.color,
-                                          math.degrees(self.command.pose.yaw)))
+            if self.core.state in LOOKING and self.command.operation == 'navigate':
+                what = ('the %s bin' % self.command.target.color
+                        if self.command.target is not None else
+                        'the bins (%d of %d known)' % (len(self.core.bins),
+                                                       self.core.expected_bins))
+                self.get_logger().info('Looking for %s: turning to %.0f deg'
+                                       % (what, math.degrees(self.command.pose.yaw)))
             if self.command.operation in INSTANT:
                 self.run_instant(self.command)
                 return
@@ -460,8 +478,10 @@ class SchedulerNode(Node):
                 holding = result.holding_object if result.holding_known else None
                 detail = result.message
             self.core.finish(command.token, success, holding, detail)
-            if self.core.state == 'WAITING_FOR_BIN':
+            if self.core.state in LOOKING:
                 self.look_until = time.monotonic() + self.look_dwell
+            elif self.core.state == 'CHECKING_BIN':
+                self.look_until = time.monotonic() + self.bin_check
         except Exception as exc:
             self.core.fail('Action result unavailable: ' + str(exc))
         self.clear(command)

@@ -9,6 +9,14 @@ task_scheduler:
     # the same colour name (case-insensitive). Only set it to restrict the accepted names:
     # colors: [red, blue, green]     # omit entirely when unrestricted; do not write []
     expected_targets: 3                 # C10: exactly three blocks
+    survey_bins_at_start: true          # A6/C4: look round at the start for the bins first
+    expected_bins: 3                    # C4: the survey ends once three bins are registered
+    # At the bin, before placing: wait for the newest bin position from the camera (the
+    # opening is only 0.151 m wide). If it is further than bin_recheck_move_m from where the
+    # parking pose was planned for, park again first (at most max_bin_reapproaches times).
+    bin_check_sec: 1.5
+    bin_recheck_move_m: 0.04
+    max_bin_reapproaches: 1
     # Start pose = SLAM map origin, because slam_toolbox starts mapping where the robot is
     # switched on. Used to look for unseen bins (they are next to the start, C4), and as
     # the return-home goal only if return_home_when_done is true.
