@@ -62,6 +62,12 @@ class ArmWorld:
                 best, dist = obj, d
         return best, dist
 
+    def beyond(self, dist):
+        """Note for the result message when `dist` is over the real reach (inside the
+        simulation tolerance): the real arm would not get there."""
+        over = dist - self.reach
+        return '' if over <= 0 else (' BEYOND REAL REACH by %.0f mm' % (over * 1000))
+
     def pick(self, robot):
         """Try to pick. Returns (success, holding, message, block or None)."""
         if self.carried:
@@ -72,7 +78,8 @@ class ArmWorld:
             return False, False, ('no block within reach (nearest %.2f m from the arm base)'
                                   % dist), None
         self.carried = obj.name
-        return True, True, 'picked %s (%.2f m from the arm base)' % (obj.name, dist), obj
+        return True, True, 'picked %s (%.2f m from the arm base)%s' % (
+            obj.name, dist, self.beyond(dist)), obj
 
     def place(self, robot):
         """Try to place. Returns (success, holding, message, (block, bin) or None)."""
@@ -88,5 +95,5 @@ class ArmWorld:
                 block.colour, target.colour), None
         self.carried = ''
         self.delivered[block.name] = target.name
-        return True, False, 'placed %s in %s (%.2f m from the arm base)' % (
-            block.name, target.name, dist), (block, target)
+        return True, False, 'placed %s in %s (%.2f m from the arm base)%s' % (
+            block.name, target.name, dist, self.beyond(dist)), (block, target)

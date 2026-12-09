@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
-# Copy this repository into the team repository as ws_main/src/navigation_and_tasks.
+# Copy this repository into the team repository as navigation_and_tasks.
 #
 #   tools/sync_to_team_repo.sh <team-repo clone> [branch]
 #
+# The folder is found on the team repository's origin/main: navigation_and_tasks at the root
+# (current layout) or ws_main/src/navigation_and_tasks (older layout). Set PREFIX=<path> to
+# choose another folder.
+#
 # Creates <branch> (default navigation-sync-<date>) from the team repository's origin/main,
-# replaces ws_main/src/navigation_and_tasks with this repository's committed files (without
+# installs the navigation CI workflows (tools/team_workflows -> .github/workflows/navigation-*.yml
+# with the folder filled in), replaces that folder with this repository's committed files (without
 # .git, .github and build output) and commits. Nothing is pushed: check the commit, then
 #   cd <team-repo> && git push -u origin <branch>
 # and open a pull request. Edit the code here, not in the team copy: the copy is replaced.
@@ -16,11 +21,8 @@ usage() { echo "usage: $0 <team-repo clone> [branch]" >&2; exit 2; }
 SRC=$(cd "$(dirname "$0")/.." && pwd)
 TEAM=$(cd "$1" && pwd)
 BRANCH=${2:-navigation-sync-$(date +%Y%m%d-%H%M)}
-PREFIX=ws_main/src/navigation_and_tasks
-DEST="$TEAM/$PREFIX"
 
 git -C "$TEAM" rev-parse --git-dir >/dev/null 2>&1 || { echo "$TEAM is not a git clone" >&2; exit 1; }
-[ -d "$DEST" ] || { echo "$DEST not found: is $TEAM the team repository?" >&2; exit 1; }
 
 # Only committed and pushed code goes to the team: anything else is not reproducible.
 if [ -n "$(git -C "$SRC" status --porcelain)" ]; then
@@ -40,6 +42,21 @@ if [ -n "$(git -C "$TEAM" status --porcelain)" ]; then
 fi
 
 git -C "$TEAM" fetch -q origin
+if [ -z "${PREFIX:-}" ]; then
+  for candidate in navigation_and_tasks ws_main/src/navigation_and_tasks; do
+    if [ -n "$(git -C "$TEAM" ls-tree -d origin/main "$candidate")" ]; then
+      PREFIX=$candidate
+      break
+    fi
+  done
+fi
+if [ -z "${PREFIX:-}" ] || [ -z "$(git -C "$TEAM" ls-tree -d origin/main "$PREFIX")" ]; then
+  echo "navigation_and_tasks not found on origin/main of $TEAM: is it the team repository?" >&2
+  echo "Set PREFIX=<folder in the team repository> to choose the folder." >&2
+  exit 1
+fi
+DEST="$TEAM/$PREFIX"
+echo "Team repository folder: $PREFIX"
 git -C "$TEAM" checkout -q -b "$BRANCH" origin/main
 
 # Replace the team copy with exactly the files committed here (git archive: no build/,
@@ -48,7 +65,18 @@ git -C "$TEAM" rm -r -q --ignore-unmatch "$PREFIX"
 mkdir -p "$DEST"
 git -C "$SRC" archive --format=tar "$SHA" | tar -x -C "$DEST" --exclude='.github'
 
-git -C "$TEAM" add -A "$PREFIX"
+# The team repository's navigation CI (.github/workflows/navigation-*.yml at its root, since
+# GitHub runs workflows only from there): tools/team_workflows with the folder filled in.
+WF="$TEAM/.github/workflows"
+git -C "$TEAM" rm -q --ignore-unmatch '.github/workflows/navigation-*.yml'
+mkdir -p "$WF"   # after git rm, which deletes the folder once it is empty
+for f in "$SRC"/tools/team_workflows/navigation-*.yml; do
+  [ -e "$f" ] || continue
+  git -C "$SRC" show "$SHA:tools/team_workflows/$(basename "$f")" \
+    | sed "s|__NAV__|$PREFIX|g" > "$WF/$(basename "$f")"
+done
+
+git -C "$TEAM" add -A "$PREFIX" .github/workflows
 if git -C "$TEAM" diff --cached --quiet; then
   echo "Nothing to sync: $PREFIX already matches $SHA."
   git -C "$TEAM" checkout -q -

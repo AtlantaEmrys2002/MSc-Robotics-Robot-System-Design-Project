@@ -1,20 +1,12 @@
+# Team repository copy of .github/workflows/ros-jazzy.yml (Shine574269/leo-rover-navigation).
+# Installed by tools/sync_to_team_repo.sh; navigation_and_tasks is replaced by the folder of
+# navigation_and_tasks in the team repository. Edit it there, not in the team repository.
 name: Navigation – ROS 2 Jazzy mock mission
-
-# Builds the navigation and task scheduling packages in ws_main and runs the full mock
-# mission until COMPLETED / all_delivered. One variant takes about 20 minutes, so push and
-# pull request run only explore_lite in the square arena; run the workflow by hand
-# (Actions -> Run workflow) for all four variants.
 on:
   push:
-    paths:
-      - 'ws_main/src/navigation_and_tasks/**'
-      - '.github/workflows/navigation-*.yml'
+    paths: ['navigation_and_tasks/**', '.github/workflows/navigation-*.yml']
   pull_request:
-    paths:
-      - 'ws_main/src/navigation_and_tasks/**'
-      - '.github/workflows/navigation-*.yml'
-  workflow_dispatch:
-
+    paths: ['navigation_and_tasks/**', '.github/workflows/navigation-*.yml']
 jobs:
   jazzy:
     runs-on: ubuntu-24.04
@@ -23,14 +15,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # still_camera: bins are only reported while the robot stands still, so the
-        # look-around at the start area (WAITING_FOR_BIN) is used.
-        # irregular: arena of another shape (the robot is never told the shape).
-        include: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[{"explorer":"explore_lite","still_camera":false,"layout":"square"},{"explorer":"legacy","still_camera":false,"layout":"square"},{"explorer":"explore_lite","still_camera":true,"layout":"square"},{"explorer":"explore_lite","still_camera":false,"layout":"irregular"}]' || '[{"explorer":"explore_lite","still_camera":false,"layout":"square"}]') }}
+        explorer: [explore_lite, legacy]
+        still_camera: [false]
+        layout: [square]
+        include:
+          # Bins are only reported while the robot stands still, so they are not seen on
+          # the way back and the look-around at the start area (WAITING_FOR_BIN) is used.
+          - explorer: explore_lite
+            still_camera: true
+            layout: square
+          # Arena of another shape (the robot is never told the shape).
+          - explorer: explore_lite
+            still_camera: false
+            layout: irregular
     defaults:
       run:
         shell: bash
-        working-directory: ws_main
+        working-directory: navigation_and_tasks
     steps:
       - uses: actions/checkout@v4
       - name: Install dependencies (rosdep)
@@ -39,16 +40,12 @@ jobs:
           rosdep update --rosdistro jazzy
           # Only what the mission + mock need; rviz2 is optional (GUI).
           rosdep install -y -r --rosdistro jazzy --ignore-src \
-            --from-paths src/navigation_and_tasks/src/leo_task_interfaces \
-              src/navigation_and_tasks/src/leo_task_scheduler \
-              src/navigation_and_tasks/src/third_party \
+            --from-paths src/leo_task_interfaces src/leo_task_scheduler src/third_party \
             --skip-keys "rviz2"
       - name: colcon build
         run: |
           source /opt/ros/jazzy/setup.bash
-          # Only the navigation packages: the rest of ws_main has its own dependencies.
-          colcon build --base-paths src/navigation_and_tasks \
-            --packages-up-to leo_task_scheduler explore_lite \
+          colcon build --packages-up-to leo_task_scheduler explore_lite \
             --event-handlers console_direct+
       - name: Mock mission end to end (${{ matrix.explorer }}, still camera ${{ matrix.still_camera }}, ${{ matrix.layout }})
         run: |
@@ -66,7 +63,7 @@ jobs:
           fi
           EXTRA=""; [ "${{ matrix.explorer }}" = legacy ] && EXTRA=--no-explore-lite
           RESULT=0
-          python3 src/navigation_and_tasks/ci/e2e_mock_mission.py --timeout 1500 $EXTRA || RESULT=$?
+          python3 ci/e2e_mock_mission.py --timeout 1500 $EXTRA || RESULT=$?
           kill -INT $LAUNCH || true
           sleep 3
           echo "nav_logger lines: $(grep -c '\[nav_logger\]: \(GOAL\|TURN\|STOP\)' launch.log)"
@@ -78,6 +75,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: navigation-mock-mission-log-${{ matrix.explorer }}-still-${{ matrix.still_camera }}-${{ matrix.layout }}
-          path: ws_main/launch.log
+          name: mock-mission-log-${{ matrix.explorer }}-still-${{ matrix.still_camera }}-${{ matrix.layout }}
+          path: navigation_and_tasks/launch.log
           if-no-files-found: ignore

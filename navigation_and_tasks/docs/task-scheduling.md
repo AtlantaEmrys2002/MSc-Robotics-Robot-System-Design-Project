@@ -92,7 +92,7 @@ If the time limit is reached while the arm is picking or placing, the carrying s
 ### Bins the lidar cannot see
 
 Measured on 2 Dec 2026: the bins are 0.206 m wide and 0.205 m tall with a 0.151 m opening,
-and the lidar scan plane is 0.258 m above the floor. The lidar looks over the bins, so they
+and the lidar scan plane is about 0.23 m above the floor (0.258 m before the lidar was lowered on 9 Dec). The lidar looks over the bins, so they
 are never in the SLAM map and only the camera knows where they are:
 
 * **Nav2 avoids them through obstacle points.** `perception_bridge` publishes a small disc of
@@ -203,7 +203,7 @@ ros2 run leo_task_scheduler scheduler --ros-args \
   --params-file /absolute/path/to/scheduler.yaml
 ```
 
-(In the team repository: from `ws_main`, with `colcon build --symlink-install --base-paths src/navigation_and_tasks`.)
+(In the team repository: from its root, with `colcon build --symlink-install --base-paths navigation_and_tasks`.)
 
 Parameters are in the package's `config/scheduler.example.yaml`; `expected_targets` is 3 (C10) and no colours need configuring. In simulation add `-p use_sim_time:=true`.
 

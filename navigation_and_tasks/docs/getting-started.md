@@ -27,14 +27,14 @@ source install/setup.bash
 ros2 launch leo_rover_navigation navigation.launch.py --show-args
 ```
 
-From the team repository instead (`ws_main/src/navigation_and_tasks`):
+From the team repository instead (`navigation_and_tasks` at its root):
 
 ```bash
 git clone https://github.com/AtlantaEmrys2002/MSc-Robotics-Robot-System-Design-Project.git team-repo
-cd team-repo/ws_main
+cd team-repo
 source /opt/ros/jazzy/setup.bash
-rosdep install --from-paths src/navigation_and_tasks/src --ignore-src -r -y
-colcon build --symlink-install --base-paths src/navigation_and_tasks
+rosdep install --from-paths navigation_and_tasks/src --ignore-src -r -y
+colcon build --symlink-install --base-paths navigation_and_tasks
 source install/setup.bash
 ```
 

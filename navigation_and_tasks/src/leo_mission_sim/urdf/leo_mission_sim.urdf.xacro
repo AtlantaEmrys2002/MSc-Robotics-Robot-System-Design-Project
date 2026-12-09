@@ -18,16 +18,17 @@
   own odometry goes to topics that are not bridged. On the real robot it is LeoOS's wheel
   odometry (and the IMU with ekf:=true), which has to be checked there.
 
-  MEASURE: the real robot has the lidar at the front with the arm on top of it and the NUC
-  behind it. Here the lidar is still on the centre line in the middle (its height is the
-  measured one); its fore-aft position, the camera pose and the arm position are estimates
-  until they are measured (Elkiya); keep them in line with the real URDF.
+  MEASURED (9 Dec 2026): lidar centre 0.069 m ahead of base_link (0.058 m behind the body
+  front, which is 0.088 m behind the tyre front; robot 0.43 m long), scan plane about 0.23 m above
+  the floor. The arm is PLANNED above the body front (0.127 m ahead), on a plate over the
+  lidar. The camera pose is an estimate (MEASURE, Elkiya); keep all in line with the real URDF.
 -->
 <robot xmlns:xacro="http://ros.org/wiki/xacro" name="leo_mission_sim">
 
-  <!-- Lidar above base_link [m]: scan plane MEASURED 0.258 m above the floor; base_link is
+  <!-- Lidar above base_link [m]: scan plane 0.225-0.235 m above the floor (MEASURE); base_link is
        0.198 m above the floor. -->
-  <xacro:arg name="lidar_z" default="0.06"/>
+  <xacro:arg name="lidar_z" default="0.032"/>
+  <xacro:arg name="lidar_x" default="0.069"/>     <!-- lidar ahead of base_link [m], MEASURED -->
   <xacro:arg name="odom_noise" default="0.0"/>    <!-- odometry noise std dev (m/s, rad/s) -->
 
   <xacro:include filename="$(find leo_description)/urdf/macros.xacro"/>
@@ -46,7 +47,7 @@
   <joint name="lidar_mast_joint" type="fixed">
     <parent link="base_link"/>
     <child link="lidar_mast"/>
-    <origin xyz="0 0 0.0"/>
+    <origin xyz="$(arg lidar_x) 0 0.0"/>
   </joint>
 
   <link name="laser">
@@ -58,7 +59,7 @@
   <joint name="laser_joint" type="fixed">
     <parent link="base_link"/>
     <child link="laser"/>
-    <origin xyz="0 0 $(arg lidar_z)"/>
+    <origin xyz="$(arg lidar_x) 0 $(arg lidar_z)"/>
   </joint>
 
   <!-- myCobot placeholder above the lidar (visual only, driving pose) -->
@@ -72,7 +73,7 @@
   <joint name="arm_placeholder_joint" type="fixed">
     <parent link="laser"/>
     <child link="arm_placeholder"/>
-    <origin xyz="0 0 0.03"/>
+    <origin xyz="0.058 0 0.03"/>   <!-- above the body front: 0.127 m ahead of base_link -->
   </joint>
 
   <!-- ===== RGB-D camera ===== -->

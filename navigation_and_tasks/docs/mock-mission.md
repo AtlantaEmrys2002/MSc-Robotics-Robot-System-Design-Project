@@ -23,7 +23,7 @@ colcon build --symlink-install && source install/setup.bash
 ros2 launch leo_task_scheduler mock_mission.launch.py rviz:=true
 ```
 
-(In the team repository: from `ws_main`, with `colcon build --symlink-install --base-paths src/navigation_and_tasks`.)
+(In the team repository: from its root, with `colcon build --symlink-install --base-paths navigation_and_tasks`.)
 
 `rviz:=true` also opens RViz (leave it out if you don't need to watch). `layout:=l_shape` or `layout:=irregular` switches to an L-shaped or irregular arena (slanted walls, a notch); the default is `square`. The robot never knows the arena shape in advance. Exploration uses explore_lite by default; add `explorer:=legacy` to switch back to the old Python explorer for comparison.
 

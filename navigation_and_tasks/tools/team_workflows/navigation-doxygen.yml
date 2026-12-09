@@ -1,0 +1,38 @@
+# Team repository copy of .github/workflows/doxygen.yml (Shine574269/leo-rover-navigation),
+# without the GitHub Pages deployment. Installed by tools/sync_to_team_repo.sh; __NAV__ is
+# replaced by the folder of navigation_and_tasks in the team repository.
+name: Navigation – Doxygen
+on:
+  push:
+    paths: ['__NAV__/**', '.github/workflows/navigation-*.yml']
+  pull_request:
+    paths: ['__NAV__/**', '.github/workflows/navigation-*.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: __NAV__
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Doxygen and Graphviz
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends doxygen graphviz
+          doxygen --version
+      - name: Build documentation
+        run: |
+          mkdir -p docs/doxygen
+          doxygen Doxyfile 2> docs/doxygen/doxygen-warnings.log
+          echo "Doxygen warnings: $(grep -c . docs/doxygen/doxygen-warnings.log || true)"
+          cat docs/doxygen/doxygen-warnings.log
+          cp docs/doxygen/doxygen-warnings.log docs/doxygen/html/
+          test -f docs/doxygen/html/index.html
+      - name: Upload HTML (download from the run's Artifacts)
+        uses: actions/upload-artifact@v4
+        with:
+          name: navigation-doxygen-html
+          path: __NAV__/docs/doxygen/html

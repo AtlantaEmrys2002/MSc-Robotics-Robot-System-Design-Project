@@ -456,15 +456,22 @@ class World:
                 return thing
         return None
 
-    def pick(self, reach=0.6):
-        """Fake arm: picks the nearest undelivered block within `reach` metres.
+    def arm_point(self, arm_x=0.0):
+        """Map position of the arm base: arm_x metres ahead of the robot centre."""
+        rx, ry, ryaw = self.robot
+        return rx + arm_x * cos(ryaw), ry + arm_x * sin(ryaw)
+
+    def pick(self, reach=0.6, arm_x=0.0):
+        """Fake arm: picks the nearest undelivered block within `reach` metres of the arm.
 
         Like the real arm, it re-detects the block close up, so the block ID and colour
         label used by the scheduler (assigned by the perception bridge) do not matter.
+        Distances are measured from the arm base, `arm_x` metres ahead of the robot centre
+        (0 = robot centre).
         """
         if any(t.held for t in self.things):
             return False, 'already holding a block'
-        rx, ry = self.robot[0], self.robot[1]
+        rx, ry = self.arm_point(arm_x)
         candidates = [t for t in self.things if t.kind == 'block' and not t.delivered]
         if not candidates:
             return False, 'no block left'
@@ -474,17 +481,19 @@ class World:
         block.held = True
         return True, 'picked'
 
-    def place(self, reach=0.6):
-        """Fake arm: drops the held block into the nearest bin within reach.
+    def place(self, reach=0.6, arm_x=0.0):
+        """Fake arm: drops the held block into the bin nearest to the arm, within reach.
 
         Succeeds only if that bin really has the block's colour, so a wrong colour match
-        by the perception bridge makes the mission fail here.
+        by the perception bridge makes the mission fail here. Distances are measured from
+        the arm base, as in pick(): with two bins close together the parking pose can be
+        about as far from both by the robot centre, but the arm faces the right one.
         """
         held = [t for t in self.things if t.held]
         if not held:
             return False, 'not holding a block'
         block = held[0]
-        rx, ry = self.robot[0], self.robot[1]
+        rx, ry = self.arm_point(arm_x)
         bins = [t for t in self.things if t.kind == 'bin']
         bin_ = min(bins, key=lambda t: hypot(t.x - rx, t.y - ry))
         if hypot(bin_.x - rx, bin_.y - ry) > reach:
