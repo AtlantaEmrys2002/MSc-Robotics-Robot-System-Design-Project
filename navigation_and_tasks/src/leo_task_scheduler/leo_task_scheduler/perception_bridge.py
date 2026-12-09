@@ -92,7 +92,7 @@ class PerceptionBridge(Node):
             alias_sure_distance=float(p('bin_match_sure_distance', 0.08).value),
             colour_space=(self.classifier.hue_max, self.classifier.sv_max,
                           self.classifier.min_s, self.classifier.dark_v))
-        common = dict(length_m=float(p('robot_length_m', 0.425).value),
+        common = dict(length_m=float(p('robot_length_m', 0.43).value),
                       width_m=float(p('robot_width_m', 0.448).value),
                       padding_m=float(p('footprint_padding_m', 0.02).value),
                       arm_x_m=float(p('arm_base_x_m', 0.15).value),

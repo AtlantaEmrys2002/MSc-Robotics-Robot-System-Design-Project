@@ -76,7 +76,8 @@ controller_server:
       vy_std: 0.2                                    # unused with motion_model DiffDrive
       wz_std: 0.4
       vx_max: 0.3                                    # CHANGED: Leo Rover top speed is about 0.4 m/s; keep margin
-      vx_min: -0.2                                   # CHANGED: allow short reversing (recovery, tight spots)
+      vx_min: 0.0                                    # CHANGED: no reversing while following a path: the NUC hides
+                                                     # the lidar's rear view (accepted by the team, 9 Dec 2026)
       vy_max: 0.5                                    # unused with motion_model DiffDrive
       wz_max: 1.2                                    # CHANGED
       iteration_count: 1
@@ -167,14 +168,14 @@ local_costmap:
       width: 3
       height: 3
       resolution: 0.05
-      footprint: "[[0.2125, 0.224], [0.2125, -0.224], [-0.2125, -0.224], [-0.2125, 0.224]]"  # CHANGED, MEASURE
+      footprint: "[[0.215, 0.224], [0.215, -0.224], [-0.215, -0.224], [-0.215, 0.224]]"  # CHANGED: length MEASURED 0.43 m (tyre to tyre); MEASURE the width
       footprint_padding: 0.02                        # CHANGED (RQ4.2.1)
       plugins: ["obstacle_layer", "inflation_layer"] # CHANGED: 2D lidar only, no voxel layer
       obstacle_layer:
         plugin: "nav2_costmap_2d::ObstacleLayer"
         enabled: True
         observation_sources: scan virtual
-        # Bins and podiums lower than the lidar plane (25.8 cm; the bins are 20.5 cm tall),
+        # Bins and podiums lower than the lidar plane (about 23 cm; the bins are 20.5 cm tall),
         # located by the camera and published by perception_bridge. Marked again on every
         # update, so the scan's clearing rays (which pass over them) do not remove them.
         virtual:
@@ -209,7 +210,7 @@ global_costmap:
       publish_frequency: 1.0
       global_frame: map
       robot_base_frame: base_footprint               # CHANGED
-      footprint: "[[0.2125, 0.224], [0.2125, -0.224], [-0.2125, -0.224], [-0.2125, 0.224]]"  # CHANGED, MEASURE
+      footprint: "[[0.215, 0.224], [0.215, -0.224], [-0.215, -0.224], [-0.215, 0.224]]"  # CHANGED: length MEASURED 0.43 m (tyre to tyre); MEASURE the width
       footprint_padding: 0.02                        # CHANGED (RQ4.2.1)
       resolution: 0.05
       track_unknown_space: true                      # keep: lets the planner reason about unexplored space (RQ4.1.1)
@@ -218,7 +219,7 @@ global_costmap:
         plugin: "nav2_costmap_2d::ObstacleLayer"
         enabled: True
         observation_sources: scan virtual
-        # Bins and podiums lower than the lidar plane (25.8 cm; the bins are 20.5 cm tall),
+        # Bins and podiums lower than the lidar plane (about 23 cm; the bins are 20.5 cm tall),
         # located by the camera and published by perception_bridge. Marked again on every
         # update, so the scan's clearing rays (which pass over them) do not remove them.
         virtual:

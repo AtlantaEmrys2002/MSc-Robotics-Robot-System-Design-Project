@@ -73,9 +73,14 @@ def generate_launch_description():
                         'lidar_* arguments. Only until the robot URDF includes the lidar'),
         DeclareLaunchArgument('lidar_frame', default_value='laser',
                               description='frame_id of the rplidar_ros driver'),
-        DeclareLaunchArgument('lidar_x', default_value='0.0', description='MEASURE [m]'),
+        DeclareLaunchArgument('lidar_x', default_value='0.069',
+                              description='MEASURED 9 Dec 2026: lidar centre 0.146 m behind '
+                                          'the tyre front [m]'),
         DeclareLaunchArgument('lidar_y', default_value='0.0', description='MEASURE [m]'),
-        DeclareLaunchArgument('lidar_z', default_value='0.2', description='MEASURE [m]'),
+        DeclareLaunchArgument('lidar_z', default_value='0.032',
+                              description='Scan plane 0.225-0.235 m above the floor (lidar on '
+                                          'the purple mount only, 9 Dec 2026; MEASURE); '
+                                          'base_link is 0.198 m above it [m]'),
         DeclareLaunchArgument('lidar_yaw', default_value='0.0', description='MEASURE [rad]'),
         DeclareLaunchArgument(
             'ekf', default_value='false',

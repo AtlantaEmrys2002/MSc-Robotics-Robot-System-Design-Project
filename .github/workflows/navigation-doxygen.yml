@@ -1,31 +1,21 @@
+# Team repository copy of .github/workflows/doxygen.yml (Shine574269/leo-rover-navigation),
+# without the GitHub Pages deployment. Installed by tools/sync_to_team_repo.sh; navigation_and_tasks is
+# replaced by the folder of navigation_and_tasks in the team repository.
 name: Navigation – Doxygen
-
-# Code documentation of ws_main/src/navigation_and_tasks (RQ8.2). The HTML is uploaded as
-# the "navigation-doxygen-html" artifact of each run (download it from the run's page).
 on:
   push:
-    paths:
-      - 'ws_main/src/navigation_and_tasks/**'
-      - '.github/workflows/navigation-*.yml'
+    paths: ['navigation_and_tasks/**', '.github/workflows/navigation-*.yml']
   pull_request:
-    paths:
-      - 'ws_main/src/navigation_and_tasks/**'
-      - '.github/workflows/navigation-*.yml'
+    paths: ['navigation_and_tasks/**', '.github/workflows/navigation-*.yml']
   workflow_dispatch:
-
 permissions:
   contents: read
-
-concurrency:
-  group: navigation-doxygen-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   build:
     runs-on: ubuntu-24.04
     defaults:
       run:
-        working-directory: ws_main/src/navigation_and_tasks
+        working-directory: navigation_and_tasks
     steps:
       - uses: actions/checkout@v4
       - name: Install Doxygen and Graphviz
@@ -45,4 +35,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: navigation-doxygen-html
-          path: ws_main/src/navigation_and_tasks/docs/doxygen/html
+          path: navigation_and_tasks/docs/doxygen/html

@@ -2,7 +2,7 @@
 
 ROS 2 Jazzy / Ubuntu 24.04 group project: Leo Rover navigation and task scheduling for retrieving coloured objects.
 
-**Where this code lives.** It is developed in [Shine574269/leo-rover-navigation](https://github.com/Shine574269/leo-rover-navigation) (lead: Mengxuan Shen) and copied unchanged into the team repository [AtlantaEmrys2002/MSc-Robotics-Robot-System-Design-Project](https://github.com/AtlantaEmrys2002/MSc-Robotics-Robot-System-Design-Project) as `ws_main/src/navigation_and_tasks` with `tools/sync_to_team_repo.sh` (see [Team repository](#team-repository)). Paths in these docs are relative to the repository root here, i.e. to `ws_main/src/navigation_and_tasks` in the team repository.
+**Where this code lives.** It is developed in [Shine574269/leo-rover-navigation](https://github.com/Shine574269/leo-rover-navigation) (lead: Mengxuan Shen) and copied unchanged into the team repository [AtlantaEmrys2002/MSc-Robotics-Robot-System-Design-Project](https://github.com/AtlantaEmrys2002/MSc-Robotics-Robot-System-Design-Project) as `navigation_and_tasks` with `tools/sync_to_team_repo.sh` (see [Team repository](#team-repository)). Paths in these docs are relative to the repository root here, i.e. to `navigation_and_tasks` in the team repository.
 
 ## Contents
 
@@ -21,7 +21,7 @@ Navigation parameters are set for the Leo Rover (Jazzy, `/cmd_vel`, `/wheel_odom
 
 ## Try the scheduling logic without Gazebo
 
-From the repository root (team repository: from `ws_main/src/navigation_and_tasks`):
+From the repository root (team repository: from `navigation_and_tasks`):
 
 ```bash
 pip install pyyaml
@@ -51,6 +51,8 @@ These commands start no ROS and connect to no robot, so they work when the simul
 
 ## Documentation
 
+- **[Testing and usage guide](docs/testing-and-usage.md): build, offline tests, mock mission, Gazebo, real robot (start here)**
+- [Real-robot test procedure](docs/test-procedure.md): checklist of tests T1–T14 in lab-session order, with steps, pass criteria and a results table
 - [Task scheduling, interfaces and launch](docs/task-scheduling.md)
 - [Navigation getting started](docs/getting-started.md)
 - [Navigation and SLAM interfaces](docs/interfaces.md)
@@ -82,19 +84,19 @@ rm -rf build install log        # only if the build behaves oddly
 colcon build --symlink-install
 ```
 
-In the team repository, build from `ws_main`. `--base-paths src/navigation_and_tasks` builds only these packages, so the build does not depend on the rest of `ws_main`:
+In the team repository, build from its root. `--base-paths navigation_and_tasks` builds only these packages, so the build does not depend on the rest of the repository:
 
 ```bash
-cd <team-repo>/ws_main
+cd <team-repo>
 source /opt/ros/jazzy/setup.bash
-rosdep install --from-paths src/navigation_and_tasks/src --ignore-src -r -y
-colcon build --symlink-install --base-paths src/navigation_and_tasks
+rosdep install --from-paths navigation_and_tasks/src --ignore-src -r -y
+colcon build --symlink-install --base-paths navigation_and_tasks
 source install/setup.bash
 ```
 
 ## Team repository
 
-`ws_main/src/navigation_and_tasks` in [AtlantaEmrys2002/MSc-Robotics-Robot-System-Design-Project](https://github.com/AtlantaEmrys2002/MSc-Robotics-Robot-System-Design-Project) is an exact copy of this repository without `.github` (GitHub runs workflows only from the repository root). To update it, commit and push here first, then:
+`navigation_and_tasks` in [AtlantaEmrys2002/MSc-Robotics-Robot-System-Design-Project](https://github.com/AtlantaEmrys2002/MSc-Robotics-Robot-System-Design-Project) is an exact copy of this repository without `.github` (GitHub runs workflows only from the repository root). To update it, commit and push here first, then:
 
 ```bash
 git clone https://github.com/AtlantaEmrys2002/MSc-Robotics-Robot-System-Design-Project.git ~/team-repo   # once
@@ -104,4 +106,4 @@ cd ~/team-repo && git push -u origin <branch>     # the script prints the branch
 
 and open a pull request on GitHub for the integration lead to merge. The script replaces the whole folder, so make changes here, not in the team copy.
 
-CI in the team repository: `.github/workflows/navigation-tests.yml` (offline tests), `navigation-ros-jazzy.yml` (full mock mission in a ROS 2 Jazzy container) and `navigation-doxygen.yml` at its root, the same as `scheduler.yml`, `ros-jazzy.yml` and `doxygen.yml` here with paths under `ws_main/src/navigation_and_tasks`. They run only when that folder changes.
+CI in the team repository: `.github/workflows/navigation-tests.yml` (offline tests), `navigation-ros-jazzy.yml` (full mock mission in a ROS 2 Jazzy container) and `navigation-doxygen.yml` at its root, the same as `scheduler.yml`, `ros-jazzy.yml` and `doxygen.yml` here with paths under `navigation_and_tasks`. They are kept in `tools/team_workflows` and installed by the sync script (with the folder filled in), so do not edit them in the team repository. They run only when that folder or these workflows change.

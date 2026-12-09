@@ -31,15 +31,24 @@ perception_bridge:
     robot_exclusion_radius_m: 0.45 # block detections this close to the robot = being carried
     report_period_sec: 3.0
     # Parking pose (RQ1.2.1 / RQ1.3.1: object within 250 mm of the arm base)
-    robot_length_m: 0.425          # MEASURE (same as nav2_params.yaml footprint)
+    robot_length_m: 0.43           # MEASURED tyre front to tyre rear (as nav2_params.yaml)
     robot_width_m: 0.448           # MEASURE
     footprint_padding_m: 0.02
-    arm_base_x_m: 0.15             # MEASURE with Mitesha/Elkiya: arm base ahead of base_footprint
-    max_reach_m: 0.25              # RQ1.2.1 / RQ1.3.1
+    # Arm base ahead of base_footprint. PLANNED position (9 Dec 2026): above the front edge
+    # of the body, i.e. the mounting plate over the lidar reaches about 6 cm forward.
+    # MEASURED: body front 0.088 m behind the tyre front -> 0.215 - 0.088 = 0.127 m.
+    # (Directly above the lidar it would be 0.069 m, and the bin centre 0.289 m away with a
+    # 4 cm gap: out of reach.) CONFIRM once the arm is mounted (Elkiya, Mitesha).
+    arm_base_x_m: 0.127
+    max_reach_m: 0.28              # furthest reliable place distance (Mitesha, 9 Dec 2026)
     podium_radius_m: 0.15          # CHECK with stakeholder: half size of the podiums
-    bin_radius_m: 0.15             # keep-out round a bin centre: half its diagonal (MEASURED
-                                   # outer width 0.206 m, opening 0.151 m, height 0.205 m)
-    # The bins are lower than the lidar plane (MEASURED 0.258 m), so they are not in the map.
+    # Keep-out round a bin centre (bin MEASURED: outer width 0.206 m, opening 0.151 m, height
+    # 0.205 m). 0.125 m = half width + 2 cm; with the 2 cm padding the robot front stops 4 cm
+    # from a bin wall it faces, which puts the arm base 0.233 m from the bin centre (5 cm
+    # short of max_reach_m, about the navigation tolerance). Half the diagonal is 0.146 m: a
+    # robot facing a bin corner has no spare room, so bins should face the open floor.
+    bin_radius_m: 0.125
+    # The bins are lower than the lidar plane (0.225-0.235 m since the lidar sits on its purple mount only), so they are not in the map.
     # Confirmed bins and blocks (podiums) are given to the Nav2 costmaps as obstacle points
     # (~/virtual_obstacles, obstacle layer source "virtual" in nav2_params.yaml). The disc is
     # smaller than the object so that the parking pose next to it stays free in the costmap

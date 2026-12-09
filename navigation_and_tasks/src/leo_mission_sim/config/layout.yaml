@@ -19,7 +19,7 @@ arena:            # inside of the boundary walls
   wall_thickness: 0.1
 
 # Static obstacles: boxes [centre x, centre y, size x, size y]; all wall_height tall, so the
-# lidar (0.258 m above the floor) sees them.
+# lidar (about 0.23 m above the floor) sees them.
 obstacles:
   wall_a: [1.9, 0.6, 0.1, 1.6]   # y -0.2 .. 1.4: 1.8 m gap to the south, 1.6 m to the north
 
@@ -36,7 +36,7 @@ blocks:           # [x, y] = podium centre
 
 bin:             # MEASURED (Mengxuan, 2 Dec 2026)
   size: 0.206     # outer width; opening 0.151 x 0.151 m
-  height: 0.205   # lower than the lidar plane (0.258 m): only the camera sees the bins
+  height: 0.205   # lower than the lidar plane (about 0.23 m): only the camera sees the bins
   wall: 0.0275    # (outer width - opening) / 2
 
 bins:             # [x, y] = bin centre, next to the start

@@ -66,9 +66,9 @@ def generate_launch_description():
         'use_laser_filter': 'true',
         'publish_lidar_tf': 'false',
         'lidar_frame': 'laser',
-        'lidar_x': '0.0',
+        'lidar_x': '0.069',   # measured 9 Dec 2026, see navigation.launch.py
         'lidar_y': '0.0',
-        'lidar_z': '0.2',
+        'lidar_z': '0.032',
         'lidar_yaw': '0.0',
         'ekf': 'false',
     }

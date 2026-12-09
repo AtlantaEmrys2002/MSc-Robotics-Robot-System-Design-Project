@@ -111,7 +111,48 @@ The parking distance starts where the robot front just clears the podium or bin 
 
 ### ⚠️ The geometric margin is very small and must be confirmed soon
 
-With the defaults (robot length 0.425 m, margin 0.02 m, podium half-width 0.15 m) the parking distance is at least 0.3825 m; with the arm base 0.15 m in front of the centre it is at most 0.40 m. **That leaves only 1.75 cm.** If the parameters have no geometric solution, the node reports an error at start-up.
+Measured on 9 Dec 2026 (all distances along the robot's centre line):
+
+| | |
+| --- | --- |
+| Robot length, tyre front to tyre rear | 0.43 m (front edge 0.215 m ahead of `base_footprint`) |
+| Body front behind the tyre front | 0.088 m |
+| Lidar centre behind the body front | 0.058 m (0.069 m ahead of `base_footprint`) |
+| Furthest reliable place distance of the arm (Mitesha) | 0.28 m (`max_reach_m`) |
+| Bin | 0.206 m wide, 0.205 m tall, opening 0.151 m |
+
+Mounting as agreed on 9 Dec 2026 (heights above the floor):
+
+| | |
+| --- | --- |
+| Top plate of the rover | 0.199 m |
+| Lidar on its purple mount only (1.7 cm; the 3.3 cm posts under it were removed) | bottom 0.216 m, top 0.257 m, scan plane 0.225-0.235 m (MEASURE) |
+| Four 7 cm posts on the top plate, diagonally round the lidar | carry a 1 cm perforated board over the lidar |
+| Board top = arm base mounting face | 0.279 m (bin opening at 0.205 m: 7.4 cm below) |
+
+Consequences: the scan plane is still 2-3 cm above the bins (camera-only objects, as before).
+The posts are within the lidar's minimum range and inside the body filter box; each hides
+about 7 degrees. **The NUC is now higher than the scan plane and hides the lidar's rear
+view** (about 60-90 degrees); the team accepted this, so the controller does not reverse
+(`vx_min: 0.0` in nav2_params.yaml). The BackUp recovery behaviour is still available: it
+only checks the costmap, which remembers what the lidar saw before the robot turned.
+
+Official Leo Rover 1.8 figures for comparison (leorover.tech specification; `leo_description`
+URDF): 424 x 445 x 303 mm (L x W x H), wheelbase 295 mm (URDF 305 mm), track 354 mm, tyres
+about 130 x 70 mm, so about 284 mm clear between the front tyres; ground clearance 108 mm;
+mounting plate 299 x 183 mm. The measured length (0.43 m) matches the URDF wheelbase plus one
+tyre diameter and is the one used for the footprint; the width (0.448 m) is the official one.
+
+The tyres are the front-most part, so a bin stops in front of them. With the arm base directly
+above the lidar the bin centre would be 0.146 + 0.04 (gap) + 0.103 = **0.289 m** from the arm
+base: out of reach. Letting the bin in between the front tyres (about 4.5 cm either side) was
+rejected as too demanding for the navigation. **Plan: the arm's mounting plate reaches about
+6 cm forward, so that the arm base is above the body front** (`arm_base_x_m: 0.127`): the bin
+centre is then 0.233 m from the arm base, 4.7 cm inside the reach, which is about the
+navigation tolerance. A final slow straight approach to the bin would add margin.
+
+For a block (podium keep-out 0.15 m, CHECK its size) the parking distance is 0.385 m and the
+block 0.258 m from the arm base: only 2 cm inside the reach.
 
 To confirm:
 - **Mitesha / Elkiya**: the actual mounting position of the arm base (`arm_base_x_m`); the further forward, the better;

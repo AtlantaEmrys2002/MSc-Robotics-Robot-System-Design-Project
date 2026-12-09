@@ -72,6 +72,10 @@ class MockWorld(Node):
                            camera_fov_deg=float(p('camera_fov_deg', 80.0).value),
                            colour_seed=seed, colours=colours)
         self.base_frame = p('base_frame', 'base_footprint').value
+        # Fake arm: reach is measured from the arm base, arm_base_x_m ahead of the robot
+        # centre (keep it equal to perception_bridge's arm_base_x_m).
+        self.arm_x = float(p('arm_base_x_m', 0.30).value)
+        self.arm_reach = float(p('arm_reach_m', 0.45).value)
         self.speed = float(p('nav_speed_mps', 0.5).value)
         self.turn_rate = float(p('nav_turn_rate_rps', 1.5).value)
         # Test knob: false = bins are only reported while the robot stands still, so they
@@ -366,9 +370,9 @@ class MockWorld(Node):
         req = handle.request
         with self.lock:
             if req.operation == 'pick':
-                ok, message = self.world.pick()
+                ok, message = self.world.pick(self.arm_reach, self.arm_x)
             elif req.operation == 'place':
-                ok, message = self.world.place()
+                ok, message = self.world.place(self.arm_reach, self.arm_x)
             else:
                 ok, message = False, 'unknown operation'
             holding = self.world.holding()

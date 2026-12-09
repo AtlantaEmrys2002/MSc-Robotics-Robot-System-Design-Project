@@ -39,7 +39,7 @@ class ApproachConfig:
     @param angle_step_deg    Approach-direction search step (degrees).
     @param free_threshold    Highest occupancy value still treated as free.
     """
-    length_m: float = 0.425        # robot footprint (MEASURE, same as nav2_params.yaml)
+    length_m: float = 0.425        # default only: perception_bridge.yaml has the measured 0.43
     width_m: float = 0.448
     padding_m: float = 0.02        # same as nav2 footprint_padding
     arm_x_m: float = 0.15          # MEASURE with Mitesha: arm base ahead of base_footprint

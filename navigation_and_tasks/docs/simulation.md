@@ -16,8 +16,8 @@ Everything else is the same code as on the robot.
 ## What is simulated
 
 * **Robot** (`urdf/leo_mission_sim.urdf.xacro`): the official Leo Rover description, an
-  RPLIDAR A2M12 in the middle (`laser`, `/scan`, 360°, 0.2-12 m, scan plane 0.258 m above
-  the floor as measured; on the real robot it is at the front, see Limits), an RGB-D camera at the front (`camera_link`, `camera_color_optical_frame`,
+  RPLIDAR A2M12 (`laser`, `/scan`, 360°, 0.2-12 m, scan plane about 0.23 m above
+  the floor and 0.069 m ahead of the centre, as measured), an RGB-D camera at the front (`camera_link`, `camera_color_optical_frame`,
   80° horizontal field of view as `explore_lite.yaml` assumes, `/camera/image`,
   `/camera/depth_image`, `/camera/camera_info`), an IMU, and the Leo diff drive (`/cmd_vel`).
   **Odometry comes from Gazebo's true pose** (OdometryPublisher: `odom -> base_footprint`
@@ -50,8 +50,8 @@ colcon build
 source install/setup.bash
 ```
 
-In the team repository, build from `ws_main` with `colcon build --base-paths src/navigation_and_tasks`;
-`leo_mission_sim` is in `ws_main/src/navigation_and_tasks/src/leo_mission_sim`.
+In the team repository, build from its root with `colcon build --base-paths navigation_and_tasks`;
+`leo_mission_sim` is in `navigation_and_tasks/src/leo_mission_sim`.
 
 Optional, for the markers in Gazebo: `python3-gz-transport13` (Python bindings of
 gz-transport). Without it target_viz logs one warning and the markers are only in RViz.
@@ -104,12 +104,11 @@ file only (e.g. to open it in Gazebo by itself).
 * Podiums and bins are below the lidar plane: only the camera sees them. Parking poses keep
   the footprint clear of them (`podium_radius_m`, `bin_radius_m`), and Nav2 avoids the ones
   already seen through the obstacle points. One that has not been seen yet is not avoided.
-* **Arm and lidar positions are assumptions**: the real robot has the lidar at the front,
-  the arm on top of it and the NUC behind. The simulation puts the arm base 0.20 m ahead of
-  `base_footprint` (`sim.yaml`: `perception_bridge_overrides` and `sim_arm`; 0.15 m in
-  `perception_bridge.yaml`) and keeps the lidar in the middle. MEASURE both (Elkiya /
-  Mitesha). `tests/test_approach_bin.py` shows why it matters: with the arm 0.15 m ahead and
-  a bin tall enough to be in the map, no parking pose within 250 mm exists (RQ1.3.1).
+* **Arm position is the planned one**: the lidar is where it was measured (0.069 m ahead of
+  `base_footprint`, scan plane about 0.23 m), and the arm base is above the body front (0.127 m
+  ahead), reach 0.28 m (Mitesha); see perception-bridge.md for the measurements. The
+  simulated arm also succeeds up to 5 cm beyond that reach, but its result then says
+  `BEYOND REAL REACH by ... mm`: the real arm would not get there. Look for it in the log.
 * The podiums (0.15 m) are an estimate: MEASURE their height against the lidar plane.
 * Mast height, camera pose and arm placeholder are estimates (MEASURE once mounted, Elkiya).
 * Odometry is ideal (no drift). The real wheel odometry will drift, mostly when turning; test
