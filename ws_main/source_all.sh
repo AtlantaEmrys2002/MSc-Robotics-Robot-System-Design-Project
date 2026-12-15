@@ -1,24 +1,24 @@
 #!/bin/bash
 
 # ==============================================================================
-# MAIN CONFIGURATION (Edit/add paths here if folder structure differs)
-# Topmost entry = HIGHEST PRIORITY
+# WORKSPACE OVERLAY CONFIGURATION
+# Resolves paths dynamically so the repository works across different machines.
 # ==============================================================================
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 
 SEARCH_DIRS=(
-    "$SCRIPT_DIR/.."                 # 1. Parent directory where this script is executed
-    "$PROJECT_ROOT"                  # 2. Main project directory (e.g., RoboticProject)
-    "$PROJECT_ROOT/repo_tim"         # 3. Cloned/pulled team GitHub repository directory
-    "$HOME/Documents/RoboticProject" # 4. Standard fallback path
+    "$SCRIPT_DIR/.."                 # 1. Parent directory containing the workspaces
+    "$PROJECT_ROOT"                  # 2. Main project directory
+    "$PROJECT_ROOT/repo_tim"         # 3. Standard cloned team repository path
+    "$HOME/Documents/RoboticProject" # 4. Local fallback path
     "$HOME"                          # 5. User home directory
 )
 
-# Layer 1: System Base ROS 2 Jazzy
+# Layer 1: ROS 2 Jazzy system base
 source /opt/ros/jazzy/setup.bash
 
-# Helper function: automatically searches for workspaces across SEARCH_DIRS (first match wins)
+# Extend the environment with the first matching workspace build found
 source_ws() {
     local ws_name=$1
     for base_dir in "${SEARCH_DIRS[@]}"; do
@@ -31,24 +31,23 @@ source_ws() {
     done
 }
 
-echo "Sourcing workspaces..."
+echo "Sourcing workspace layers..."
 
-# Layer 2: Vendor & Sensor Underlays
+# Layer 2: Hardware & sensor underlays
 source_ws "leosim_ws"
 source_ws "ws_sensors"
 source_ws "ws_mycobot"
 
-# Layer 3: Middle Overlays (Navigation, Perception, Manipulator teams)
+# Layer 3: Subsystem overlays
 source_ws "ws_slam"
 source_ws "ws_navigation"
-source_ws "navigation_and_tasks"
 source_ws "ws_detection"
 source_ws "ws_manipulator"
 
-# Layer 4: Top Overlay (ws_main - automatically uses ws_main from the highest-priority path)
+# Layer 4: Top integration layer
 source_ws "ws_main"
 
-# Network & Gazebo Sim Configuration
+# Gazebo Sim domain and 3D mesh resource paths
 export ROS_DOMAIN_ID=0
 
 MYCOBOT_SHARE=$(ros2 pkg prefix mycobot_description 2>/dev/null)/share
@@ -56,4 +55,4 @@ LEO_SHARE=$(ros2 pkg prefix leo_description 2>/dev/null)/share
 [ -d "$MYCOBOT_SHARE" ] && export GZ_SIM_RESOURCE_PATH="$GZ_SIM_RESOURCE_PATH:$MYCOBOT_SHARE"
 [ -d "$LEO_SHARE" ] && export GZ_SIM_RESOURCE_PATH="$GZ_SIM_RESOURCE_PATH:$LEO_SHARE"
 
-echo "OK: All workspace layers sourced successfully!"
+echo "Ready: all workspace layers sourced (top layer: ws_main, ROS_DOMAIN_ID=$ROS_DOMAIN_ID)."
