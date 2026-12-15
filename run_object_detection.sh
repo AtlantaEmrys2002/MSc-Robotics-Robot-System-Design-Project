@@ -4,14 +4,13 @@ echo "Building package..."
 
 # Build object detection package
 
-colcon build --packages-select object_detection
+colcon build --packages-select object_detection object_detection_interfaces
 
 # Source package
 
 source install/setup.bash
 
 # Run object detection
-
 ros2 run object_detection colour
 
 # REFERENCES
