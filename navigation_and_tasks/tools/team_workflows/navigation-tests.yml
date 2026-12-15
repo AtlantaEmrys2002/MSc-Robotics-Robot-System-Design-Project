@@ -1,8 +1,18 @@
-name: Scheduler logic
-on: [push, pull_request]
+# Team repository copy of .github/workflows/scheduler.yml (Shine574269/leo-rover-navigation).
+# Installed by tools/sync_to_team_repo.sh; __NAV__ is replaced by the folder of
+# navigation_and_tasks in the team repository. Edit it there, not in the team repository.
+name: Navigation – tests
+on:
+  push:
+    paths: ['__NAV__/**', '.github/workflows/navigation-*.yml']
+  pull_request:
+    paths: ['__NAV__/**', '.github/workflows/navigation-*.yml']
 jobs:
   python-checks:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: __NAV__
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

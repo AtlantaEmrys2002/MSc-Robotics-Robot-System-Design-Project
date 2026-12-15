@@ -26,5 +26,6 @@ setup(
         'nav_logger = leo_task_scheduler.nav_logger_node:main',
         'mock_world = leo_task_scheduler.mock_world:main',
         'perception_bridge = leo_task_scheduler.perception_bridge:main',
+        'target_viz = leo_task_scheduler.target_viz_node:main',
     ]},
 )

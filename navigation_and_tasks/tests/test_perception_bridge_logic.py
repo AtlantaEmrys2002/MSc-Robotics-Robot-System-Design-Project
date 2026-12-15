@@ -1,6 +1,6 @@
 """Detection tracking and approach planning (no ROS)."""
 import unittest
-from math import pi
+from math import hypot, pi
 
 from leo_task_scheduler.approach import ApproachConfig, footprint_free, plan_approach
 from leo_task_scheduler.frontier_exploration import Grid
@@ -29,6 +29,14 @@ class ApproachTests(unittest.TestCase):
         self.assertLessEqual(a.arm_distance(CFG), 0.25 + 1e-9)            # RQ1.2.1
         self.assertGreater(a.x, 0)                                        # robot side
         self.assertAlmostEqual(abs(a.yaw), pi, places=6)                  # facing -x
+
+    def test_parking_pose_avoids_an_object_that_is_not_in_the_map(self):
+        """Another bin lower than the lidar plane, on the robot's side of the target."""
+        other = (0.45, 0.0, 0.15)
+        a = plan_approach(room(), (0.0, 0.0), (1.5, 0.0), CFG, avoid=[other])
+        self.assertIsNotNone(a)
+        self.assertGreater(hypot(a.x - other[0], a.y - other[1]), 0.15 + 0.2)
+        self.assertLessEqual(a.arm_distance(CFG), 0.25 + 1e-9)
 
     def test_blocked_side_uses_another_direction(self):
         grid = room(blocks=[(0.15, 2.0, -2.0, 2.0)])   # wall right of the block

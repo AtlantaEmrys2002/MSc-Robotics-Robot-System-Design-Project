@@ -13,6 +13,7 @@ The mock arm only places a block if the bin really has its colour.
 import unittest
 
 import random
+from math import hypot, radians
 
 from leo_task_scheduler.approach import ApproachConfig, plan_approach
 from leo_task_scheduler.colour import HueClassifier
@@ -20,7 +21,7 @@ from leo_task_scheduler.core import Bin, Pose, Scheduler, Target
 from leo_task_scheduler.coverage import CameraCoverage
 from leo_task_scheduler.exploration import ExplorerLogic
 from leo_task_scheduler.frontier_exploration import FrontierExplorer, Grid
-from leo_task_scheduler.mock_world_model import World
+from leo_task_scheduler.mock_world_model import RGB_COLOURS, World
 from leo_task_scheduler.tracking import DetectionTracker
 
 # Mock geometry: podium/bin cells reach ~0.2 m from the centre on the coarse 10 cm mock
@@ -213,6 +214,25 @@ class MockMissionTests(unittest.TestCase):
         self.assertLess(world.known_fraction(), 0.8)                # arena not all visible
         self.assertNotIn('block_a', [t.ident for t, _, _ in world.visible()])  # hidden
 
+
+class FakeArmFromArmBase(unittest.TestCase):
+    """The fake arm measures reach from the arm base, not from the robot centre."""
+
+    def test_place_uses_the_bin_the_arm_faces(self):
+        # Seen in CI (irregular layout, red / green / blue): parked for the red bin at
+        # (-0.38, 0.45) facing -126 deg, the robot centre was nearer the green bin
+        # (0.47 m) than the red one (0.50 m), and the old fake arm (nearest bin to the
+        # robot centre) dropped the red block into the green bin.
+        world = World(layout='irregular', colours=RGB_COLOURS)
+        red_bin = world.find('bin', color='red')
+        green_bin = world.find('bin', color='green')
+        block = world.find('block', color='red')
+        block.held = True
+        world.robot[:] = [-0.38, 0.45, radians(-126.0)]
+        self.assertLess(hypot(green_bin.x + 0.38, green_bin.y - 0.45),
+                        hypot(red_bin.x + 0.38, red_bin.y - 0.45))
+        self.assertEqual(world.place(0.45, 0.30), (True, 'placed'))
+        self.assertTrue(block.delivered)
 
 if __name__ == '__main__':
     unittest.main()

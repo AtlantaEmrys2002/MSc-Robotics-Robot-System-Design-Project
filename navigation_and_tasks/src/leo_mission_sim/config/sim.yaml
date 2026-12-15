@@ -1,0 +1,36 @@
+# SIMULATION-ONLY nodes of leo_mission_sim (launch/sim_mission.launch.py).
+sim_detector:
+  ros__parameters:
+    image_topic: /camera/image
+    depth_topic: /camera/depth_image
+    info_topic: /camera/camera_info
+    detections_topic: /perception/detections
+    rate_hz: 5.0
+    min_saturation: 100      # OpenCV HSV
+    min_value: 50
+    min_area_px: 30
+    max_range_m: 3.0
+    bin_min_size_m: 0.12     # wider or taller than this = "Bin", else "Cube"
+sim_arm:
+  ros__parameters:
+    action_name: /manipulate_object
+    global_frame: map
+    base_frame: base_footprint
+    action_time_sec: 3.0
+    arm_base_x_m: 0.127      # same as perception_bridge.yaml (planned arm position)
+    max_reach_m: 0.28        # furthest reliable place distance (Mitesha)
+    # The simulated arm still succeeds up to this much beyond max_reach_m, but logs a
+    # warning: on the real robot that pick / place would be out of reach.
+    reach_tolerance_m: 0.05
+sim_start:
+  ros__parameters:
+    settle_sec: 5.0          # wait for the first map after Nav2 is up
+
+# SIMULATION-ONLY changes to leo_task_scheduler/config/perception_bridge.yaml (merged into a
+# copy by the launch file).
+#
+# Nothing differs at the moment: the arm position is the planned one of
+# perception_bridge.yaml (above the body front, 0.127 m ahead of base_footprint).
+perception_bridge_overrides:
+  ros__parameters:     # (this layout keeps the file a valid ROS parameter file)
+    arm_base_x_m: 0.127

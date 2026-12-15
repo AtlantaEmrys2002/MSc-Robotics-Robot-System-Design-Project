@@ -9,6 +9,10 @@ perception_bridge:
     # Millicent's format: positions are "relative to the centre of the robot".
     default_frame: base_link       # CHECK: used when DetectionArray.header.frame_id is empty
     bin_types: [Bin]               # CHECK: which perception `type` value(s) mean a bin
+    # Perception gives the near surface of an object; the centre is this much further along
+    # the line of sight. CHECK with Millicent: 0.0 if her positions are already centres.
+    bin_centre_offset_m: 0.10      # about half the bin width (MEASURED outer width 0.206 m)
+    block_centre_offset_m: 0.02    # about half a block
     # Colour grouping (colours not known in advance; blocks go to the bin of the same group)
     hue_max: 180.0                 # CHECK: OpenCV hue 0-180 (use 360.0 for 0-360)
     sv_max: 255.0                  # CHECK: OpenCV s/v 0-255 (use 1.0 for 0-1)
@@ -27,12 +31,38 @@ perception_bridge:
     robot_exclusion_radius_m: 0.45 # block detections this close to the robot = being carried
     report_period_sec: 3.0
     # Parking pose (RQ1.2.1 / RQ1.3.1: object within 250 mm of the arm base)
-    robot_length_m: 0.425          # MEASURE (same as nav2_params.yaml footprint)
+    robot_length_m: 0.43           # MEASURED tyre front to tyre rear (as nav2_params.yaml)
     robot_width_m: 0.448           # MEASURE
     footprint_padding_m: 0.02
-    arm_base_x_m: 0.15             # MEASURE with Mitesha/Elkiya: arm base ahead of base_footprint
-    max_reach_m: 0.25              # RQ1.2.1 / RQ1.3.1
+    # Arm base ahead of base_footprint. PLANNED position (9 Dec 2026): above the front edge
+    # of the body, i.e. the mounting plate over the lidar reaches about 6 cm forward.
+    # MEASURED: body front 0.088 m behind the tyre front -> 0.215 - 0.088 = 0.127 m.
+    # (Directly above the lidar it would be 0.069 m, and the bin centre 0.289 m away with a
+    # 4 cm gap: out of reach.) CONFIRM once the arm is mounted (Elkiya, Mitesha).
+    arm_base_x_m: 0.127
+    max_reach_m: 0.28              # furthest reliable place distance (Mitesha, 9 Dec 2026)
     podium_radius_m: 0.15          # CHECK with stakeholder: half size of the podiums
-    bin_radius_m: 0.15             # CHECK: half size of the bins (20 cm opening, A20)
+    # Keep-out round a bin centre (bin MEASURED: outer width 0.206 m, opening 0.151 m, height
+    # 0.205 m). 0.125 m = half width + 2 cm; with the 2 cm padding the robot front stops 4 cm
+    # from a bin wall it faces, which puts the arm base 0.233 m from the bin centre (5 cm
+    # short of max_reach_m, about the navigation tolerance). Half the diagonal is 0.146 m: a
+    # robot facing a bin corner has no spare room, so bins should face the open floor.
+    bin_radius_m: 0.125
+    # The bins are lower than the lidar plane (0.225-0.235 m since the lidar sits on its purple mount only), so they are not in the map.
+    # Confirmed bins and blocks (podiums) are given to the Nav2 costmaps as obstacle points
+    # (~/virtual_obstacles, obstacle layer source "virtual" in nav2_params.yaml). The disc is
+    # smaller than the object so that the parking pose next to it stays free in the costmap
+    # (5 cm cells); the inflation layer keeps paths away from it. 0.0 disables.
+    bin_obstacle_radius_m: 0.05
+    podium_obstacle_radius_m: 0.05 # CHECK: podium height against the lidar plane
+    # A bin's position follows its newest detections and is registered again when it changes
+    # by 2 cm; the scheduler uses the newest position for the drop (CHECKING_BIN).
+    bin_refresh_period_sec: 1.0
+    # The colours the team chose: blocks and bins are reported under these names (red block
+    # -> red bin). Colours too far from all of them fall back to similarity matching.
+    # Hue centres in the same units as hue_max (OpenCV: red 0, green 60, blue 120).
+    colour_names: [red, green, blue]
+    colour_hues: [0.0, 60.0, 120.0]
+    colour_name_tolerance: 25.0    # larger hue difference -> "unknown"
     tf_timeout_sec: 0.5            # how long a detection frame may wait for its TF
     use_sim_time: false

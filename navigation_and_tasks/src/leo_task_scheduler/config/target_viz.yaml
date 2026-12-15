@@ -1,0 +1,22 @@
+# Target table / CSV / markers (launch/mission.launch.py). See target_viz_node.py.
+target_viz:
+  ros__parameters:
+    global_frame: map
+    base_frame: base_footprint
+    targets_topic: /perception_bridge/targets   # accepted blocks and bins
+    status_topic: /task_scheduler/status
+    colours_topic: /perception_bridge/target_colours   # red / green / blue per target
+    csv_dir: ~/.ros/target_log          # one CSV per run; "" = no file
+    log_unchanged_reports: true         # also log reports whose poses did not move
+    move_epsilon_m: 0.01                # smaller changes count as "same"
+    table_period_sec: 10.0              # print the table this often if it changed; 0 = off
+    marker_period_sec: 1.0
+    text_size_m: 0.22                   # label height in RViz [m]
+    summary_offset_m: [0.0, -0.6]       # block -> bin summary, from the lowest bin [x, y]
+    history_length: 50                  # earlier object estimates kept for the drift trail
+    # Gazebo Sim markers (needs python3-gz-transport13). The map origin is where SLAM
+    # started, i.e. the robot's spawn pose in the Gazebo world: [x, y, yaw].
+    gazebo_markers: false
+    gazebo_map_origin: [0.0, 0.0, 0.0]
+    gazebo_marker_service: /marker_array
+    gazebo_marker_lifetime_sec: 3.0

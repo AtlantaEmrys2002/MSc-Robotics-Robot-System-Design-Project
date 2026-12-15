@@ -39,6 +39,10 @@ def generate_launch_description():
             share, 'config', 'perception_bridge.yaml')),
         DeclareLaunchArgument('nav_logger_params', default_value=os.path.join(
             share, 'config', 'nav_logger.yaml')),
+        DeclareLaunchArgument('target_viz_params', default_value=os.path.join(
+            share, 'config', 'target_viz.yaml')),
+        DeclareLaunchArgument('gazebo_markers', default_value='false',
+                              description='Also draw the targets in Gazebo Sim'),
         Node(package='leo_task_scheduler', executable='scheduler', name='task_scheduler',
              output='screen',
              parameters=[LaunchConfiguration('scheduler_params'), sim]),
@@ -56,6 +60,11 @@ def generate_launch_description():
         # (hardware team), and writes them to ~/.ros/nav_log/*.csv.
         Node(package='leo_task_scheduler', executable='nav_logger', name='nav_logger',
              output='screen', parameters=[LaunchConfiguration('nav_logger_params'), sim]),
+        # Table / CSV / RViz (and optional Gazebo) markers of object_pose and approach_pose.
+        Node(package='leo_task_scheduler', executable='target_viz', name='target_viz',
+             output='screen',
+             parameters=[LaunchConfiguration('target_viz_params'), sim,
+                         {'gazebo_markers': LaunchConfiguration('gazebo_markers')}]),
         Node(package='leo_task_scheduler', executable='perception_bridge',
              name='perception_bridge', output='screen',
              parameters=[LaunchConfiguration('bridge_params'), sim]),

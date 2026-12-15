@@ -19,7 +19,8 @@ Provides:
 Ported from the feature/unknown-arena-fsm branch (PR #1). Changes: publishes the team
 Detection interface (processed by the real perception_bridge) instead of a JSON topic; the fake action servers no longer
 use asyncio.sleep (not supported by the rclpy executor); lidar/camera use ray casting and
-a forward field of view; block colours are not red/green/blue.
+a forward field of view; block colours are red / green / blue (the team's choice) by
+default, or random / fixed for robustness checks (block_colours).
 """
 import colorsys
 import math
@@ -42,7 +43,7 @@ from std_msgs.msg import Empty
 from tf2_ros import TransformBroadcaster
 from visualization_msgs.msg import Marker, MarkerArray
 
-from .mock_world_model import World
+from .mock_world_model import RGB_COLOURS, World
 
 
 class MockWorld(Node):
@@ -54,10 +55,14 @@ class MockWorld(Node):
         """Build the fake arena and create the publishers, action servers and timers."""
         super().__init__('mock_world')
         p = self.declare_parameter
-        # Block colours are not known in advance: by default every run gets new random
-        # colours (block_colours: fixed = the old orange / purple / yellow set).
-        seed = None
-        if p('block_colours', 'random').value != 'fixed':
+        # block_colours: rgb (default) = red / green / blue, the colours the team chose;
+        # random = a new random set each run (nothing may depend on particular colours);
+        # fixed = the old orange / purple / yellow set.
+        mode = p('block_colours', 'rgb').value
+        seed, colours = None, None
+        if mode == 'rgb':
+            colours = RGB_COLOURS
+        elif mode != 'fixed':
             seed = int(p('colour_seed', -1).value)
             if seed < 0:
                 seed = int(time.time()) % 100000
@@ -65,8 +70,12 @@ class MockWorld(Node):
                            lidar_range=float(p('lidar_range_m', 12.0).value),
                            camera_range=float(p('camera_range_m', 2.5).value),
                            camera_fov_deg=float(p('camera_fov_deg', 80.0).value),
-                           colour_seed=seed)
+                           colour_seed=seed, colours=colours)
         self.base_frame = p('base_frame', 'base_footprint').value
+        # Fake arm: reach is measured from the arm base, arm_base_x_m ahead of the robot
+        # centre (keep it equal to perception_bridge's arm_base_x_m).
+        self.arm_x = float(p('arm_base_x_m', 0.30).value)
+        self.arm_reach = float(p('arm_reach_m', 0.45).value)
         self.speed = float(p('nav_speed_mps', 0.5).value)
         self.turn_rate = float(p('nav_turn_rate_rps', 1.5).value)
         # Test knob: false = bins are only reported while the robot stands still, so they
@@ -317,11 +326,14 @@ class MockWorld(Node):
             m.color.r, m.color.g, m.color.b = r, g, b
             arr.markers.append(m)
             if kind == 'block':
+                # Ground-truth label: small, grey and below the block, so that it does
+                # not cover target_viz's coloured label above the block.
                 label = self.marker(100 + i, Marker.TEXT_VIEW_FACING)
-                label.pose.position.x, label.pose.position.y = x, y
-                label.pose.position.z = 0.35
-                label.scale.z = 0.18
-                label.color.r = label.color.g = label.color.b = label.color.a = 1.0
+                label.pose.position.x, label.pose.position.y = x, y - 0.25
+                label.pose.position.z = 0.1
+                label.scale.z = 0.14
+                label.color.r = label.color.g = label.color.b = 0.7
+                label.color.a = 0.9
                 label.text = 'delivered' if delivered else ('carried' if held else shape)
                 arr.markers.append(label)
         # Robot footprint (425 x 448 mm) and camera field of view, in the robot frame.
@@ -358,9 +370,9 @@ class MockWorld(Node):
         req = handle.request
         with self.lock:
             if req.operation == 'pick':
-                ok, message = self.world.pick()
+                ok, message = self.world.pick(self.arm_reach, self.arm_x)
             elif req.operation == 'place':
-                ok, message = self.world.place()
+                ok, message = self.world.place(self.arm_reach, self.arm_x)
             else:
                 ok, message = False, 'unknown operation'
             holding = self.world.holding()

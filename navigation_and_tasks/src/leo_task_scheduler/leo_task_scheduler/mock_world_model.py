@@ -28,6 +28,14 @@ HUE_NAMES = ((0, 'red'), (12, 'orange'), (27, 'yellow'), (50, 'green'), (85, 'cy
              (110, 'blue'), (140, 'purple'), (165, 'pink'), (180, 'red'))
 
 
+# The colours the team chose (agreed with the stakeholder): red, green and blue blocks and
+# bins. (name, block_hsv, bin_hsv), OpenCV ranges. The red bin's hue (178) is on the other
+# side of the hue circle from the red block's (2), as real red often is; the bins are matte.
+RGB_COLOURS = [('red', (2.0, 220.0, 210.0), (178.0, 165.0, 165.0)),
+               ('green', (60.0, 200.0, 190.0), (63.0, 150.0, 150.0)),
+               ('blue', (117.0, 210.0, 200.0), (114.0, 160.0, 160.0))]
+
+
 def hue_name(h):
     """Rough colour name of an OpenCV hue (0-180), only for logs."""
     return min(HUE_NAMES, key=lambda item: abs(item[0] - h % 180))[1]
@@ -134,8 +142,9 @@ class World:
     robot: list = field(default_factory=lambda: [0.0, 0.0, 0.0])
     things: list = field(default_factory=list)
     layout: str = 'square'        # see LAYOUTS
-    # None: the fixed orange / purple / yellow set. An int: random colours from that seed,
-    # because the real block colours are not known before the mission.
+    # None: the fixed orange / purple / yellow set. An int: random colours from that seed
+    # (checks that nothing depends on particular colours). colours=RGB_COLOURS: the red /
+    # green / blue set the team chose.
     colour_seed: object = None
     colours: object = None   # explicit [(name, block_hsv, bin_hsv)] x 3 (tests)
 
@@ -447,15 +456,22 @@ class World:
                 return thing
         return None
 
-    def pick(self, reach=0.6):
-        """Fake arm: picks the nearest undelivered block within `reach` metres.
+    def arm_point(self, arm_x=0.0):
+        """Map position of the arm base: arm_x metres ahead of the robot centre."""
+        rx, ry, ryaw = self.robot
+        return rx + arm_x * cos(ryaw), ry + arm_x * sin(ryaw)
+
+    def pick(self, reach=0.6, arm_x=0.0):
+        """Fake arm: picks the nearest undelivered block within `reach` metres of the arm.
 
         Like the real arm, it re-detects the block close up, so the block ID and colour
         label used by the scheduler (assigned by the perception bridge) do not matter.
+        Distances are measured from the arm base, `arm_x` metres ahead of the robot centre
+        (0 = robot centre).
         """
         if any(t.held for t in self.things):
             return False, 'already holding a block'
-        rx, ry = self.robot[0], self.robot[1]
+        rx, ry = self.arm_point(arm_x)
         candidates = [t for t in self.things if t.kind == 'block' and not t.delivered]
         if not candidates:
             return False, 'no block left'
@@ -465,17 +481,19 @@ class World:
         block.held = True
         return True, 'picked'
 
-    def place(self, reach=0.6):
-        """Fake arm: drops the held block into the nearest bin within reach.
+    def place(self, reach=0.6, arm_x=0.0):
+        """Fake arm: drops the held block into the bin nearest to the arm, within reach.
 
         Succeeds only if that bin really has the block's colour, so a wrong colour match
-        by the perception bridge makes the mission fail here.
+        by the perception bridge makes the mission fail here. Distances are measured from
+        the arm base, as in pick(): with two bins close together the parking pose can be
+        about as far from both by the robot centre, but the arm faces the right one.
         """
         held = [t for t in self.things if t.held]
         if not held:
             return False, 'not holding a block'
         block = held[0]
-        rx, ry = self.robot[0], self.robot[1]
+        rx, ry = self.arm_point(arm_x)
         bins = [t for t in self.things if t.kind == 'bin']
         bin_ = min(bins, key=lambda t: hypot(t.x - rx, t.y - ry))
         if hypot(bin_.x - rx, bin_.y - ry) > reach:

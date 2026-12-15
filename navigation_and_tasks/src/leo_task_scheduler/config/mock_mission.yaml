@@ -2,6 +2,7 @@
 task_scheduler:
   ros__parameters:
     expected_targets: 3
+    survey_bins_at_start: true      # look round at the start for the bins first
     exploration_enabled: true
     explore_pause_settle_sec: 0.5
     bin_wait_timeout_sec: 60.0
@@ -55,8 +56,8 @@ perception_bridge:
     bin_radius_m: 0.25
 mock_world:
   ros__parameters:
-    block_colours: random          # colours are not known in advance: new random set each run
-                                   # (fixed = orange / purple / yellow, for repeatable runs)
+    block_colours: rgb             # red / green / blue (team choice); random = new random set
+                                   # each run, fixed = orange / purple / yellow
     colour_seed: -1                # >= 0: repeat a run's colours (seed printed at start)
     base_frame: base_footprint
     lidar_range_m: 12.0
@@ -64,6 +65,8 @@ mock_world:
     camera_fov_deg: 80.0
     nav_speed_mps: 0.5             # fake Nav2 drives at this speed (A* path around walls)
     nav_turn_rate_rps: 1.5
+    arm_base_x_m: 0.30             # fake arm: same as perception_bridge arm_base_x_m above
+    arm_reach_m: 0.45              # fake arm reach from the arm base (parking aims for 0.25)
 nav_logger:
   ros__parameters:
     turn_threshold_deg: 30.0

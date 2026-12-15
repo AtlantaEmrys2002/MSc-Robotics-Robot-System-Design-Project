@@ -62,10 +62,11 @@ class Track:
     feature: object = None  # ColourFeature (average colour), when HSV is given
     alias_of: str = ''      # for alias bin entries: the bin label they point to
 
-    def update(self, x, y, stamp):
-        """Merge a new detection: running-mean position (slowly forgetting old samples) and last-seen time."""
+    def update(self, x, y, stamp, memory=20):
+        """Merge a new detection: running-mean position over about the last `memory`
+        detections (older samples are slowly forgotten) and last-seen time."""
         self.hits += 1
-        w = 1.0 / min(self.hits, 20)  # running mean, slowly forgetting very old samples
+        w = 1.0 / min(self.hits, memory)
         self.x += (x - self.x) * w
         self.y += (y - self.y) * w
         self.last_seen = max(self.last_seen, stamp)
@@ -82,7 +83,7 @@ class DetectionTracker:
                  report_period_s=3.0, bin_moved_m=0.1, expected_bins=3,
                  alias_max_distance=0.25, alias_sure_distance=0.08,
                  colour_space=(180.0, 255.0, 60.0, 50.0),
-                 bin_assoc_radius_m=0.2):
+                 bin_assoc_radius_m=0.2, bin_memory_hits=8):
         """@param assoc_radius_m            Detections closer than this belong to the same block.
         @param min_hits                  Detections needed before an object is reported.
         @param bin_exclusion_radius_m    Ignore block detections this close to a known bin.
@@ -94,9 +95,13 @@ class DetectionTracker:
         @param alias_sure_distance       Colour distance for a sure match to a bin of another label.
         @param colour_space              (hue_max, sv_max, min_saturation, dark_value) for ColourFeature.
         @param bin_assoc_radius_m        Detections closer than this belong to the same bin.
+        @param bin_memory_hits           A bin's position follows about its last this many
+                                         detections: the newest look (usually the closest)
+                                         counts most, because only the camera sees a bin
+                                         that is lower than the lidar plane.
         @throws ValueError for a non-positive radius or min_hits < 1.
         """
-        if assoc_radius_m <= 0 or min_hits < 1:
+        if assoc_radius_m <= 0 or min_hits < 1 or bin_memory_hits < 1:
             raise ValueError('Invalid tracker parameters')
         self.assoc_radius = assoc_radius_m
         self.min_hits = min_hits
@@ -106,6 +111,7 @@ class DetectionTracker:
         self.bin_moved = bin_moved_m
         self.blocks = []
         self.bin_assoc = bin_assoc_radius_m
+        self.bin_memory = bin_memory_hits
         self.bins = {}            # 'bin_1', 'bin_2', ... -> Track (one per physical bin)
         self.bin_reported = {}    # block colour -> (x, y) last bin position accepted
         self.expected_bins = expected_bins
@@ -152,7 +158,7 @@ class DetectionTracker:
                 track = self.bins[ident] = Track(ident, 'bin', color, x, y, last_seen=stamp)
             else:
                 track = best[1]
-                track.update(x, y, stamp)
+                track.update(x, y, stamp, self.bin_memory)
             self._colour(track, color, hsv)
             track.color = max(track.votes, key=track.votes.get)
             return track

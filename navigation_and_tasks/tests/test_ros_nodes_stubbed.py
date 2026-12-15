@@ -1,5 +1,6 @@
 """Callback tests for explorer_node and mock_world with ROS imports stubbed (no ROS runtime)."""
 import importlib
+import math
 import sys
 import unittest
 from types import ModuleType, SimpleNamespace
@@ -55,6 +56,7 @@ def load(module_name):
         'nav2_msgs.action': {'NavigateToPose': Mock()},
         'nav_msgs.msg': {'OccupancyGrid': Mock(), 'Path': Mock()},
         'std_msgs.msg': {'Bool': Mock(), 'Empty': Mock(), 'String': Mock()},
+        'sensor_msgs.msg': {'PointCloud2': Mock(), 'PointField': Mock()},
         'std_srvs.srv': {'Trigger': Mock()},
         'tf2_ros': {'Buffer': Mock(), 'TransformListener': Mock(),
                     'TransformBroadcaster': Mock(), 'TransformException': TransformException},
@@ -225,6 +227,7 @@ class PerceptionBridgeTests(unittest.TestCase):
         n.classifier = HueClassifier()
         n.default_frame = 'base_link'
         n.bin_types = {'bin'}
+        n.centre_offset = {'bin': 0.10, 'block': 0.0}
         n.block_cfg = ApproachConfig(arm_x_m=0.2, keepout_radius_m=0.1)
         n.bin_cfg = n.block_cfg
         n.tf_buffer = Mock()
@@ -238,6 +241,13 @@ class PerceptionBridgeTests(unittest.TestCase):
         n.get_clock.return_value.now.return_value.nanoseconds = 10 * 10**9
         size = 80
         n.grid = Grid(size, size, 0.05, -1.0, -2.0, tuple([0] * size * size))
+        from leo_task_scheduler.colour_keys import ColourKeys
+        n.keys = ColourKeys()
+        n.bins_shown = {}
+        n.bin_refresh_period = 1.0
+        n.obstacle_radius = {'bin': 0.05, 'block': 0.05}
+        n.obstacle_spacing, n.obstacle_height = 0.025, 0.1
+        n.target_pub, n.colour_pub, n.obstacle_pub = Mock(), Mock(), Mock()
         return n
 
     def detections(self, type_='Cube', h=14.0, x=1.0, n=1, frame='base_link', sec=9):
@@ -253,12 +263,65 @@ class PerceptionBridgeTests(unittest.TestCase):
         self.assertEqual(len(n.tracker.blocks), 1)
         self.assertAlmostEqual(n.tracker.blocks[0].x, 2.0)        # 1 m + robot offset 1 m
 
+    def test_confirmed_bins_and_blocks_become_costmap_obstacles(self):
+        """A bin lower than the lidar plane is not in the map: Nav2 gets it as points."""
+        n = self.make()
+        n.on_detections(self.detections(type_='Bin', h=120.0, x=1.0, n=1))
+        self.assertEqual(n.obstacle_points((0.0, 0.0)), [])       # not confirmed yet
+        n.on_detections(self.detections(type_='Bin', h=120.0, x=1.0, n=2))
+        bin_track = next(iter(n.tracker.bins.values()))
+        points = n.obstacle_points((0.0, 0.0))
+        self.assertIn((bin_track.x, bin_track.y), points)
+        self.assertTrue(all(math.hypot(x - bin_track.x, y - bin_track.y) <= 0.05 + 1e-9
+                            for x, y in points))
+        self.assertGreater(len(points), 8)
+        # The robot standing on it: cannot be real, must not trap the robot.
+        self.assertEqual(n.obstacle_points((bin_track.x + 0.1, bin_track.y)), [])
+        n.publish_obstacles((0.0, 0.0))
+        n.obstacle_pub.publish.assert_called_once()
+        n.obstacle_radius['bin'] = 0.0                            # disabled
+        self.assertEqual(n.obstacle_points((0.0, 0.0)), [])
+
+    def test_bin_surface_moved_to_its_centre(self):
+        # A bin's front wall seen 1 m ahead: its centre is bin_centre_offset_m further on.
+        n = self.make()
+        n.on_detections(self.detections(type_='Bin', h=118.0, x=1.0, n=2))
+        track = next(iter(n.tracker.bins.values()))
+        self.assertAlmostEqual(track.x, 2.0 + 0.10)
+
     def test_confirmed_block_reported_with_parking_pose(self):
         n = self.make()
         n.on_detections(self.detections(n=2))
         n.report()
         n.submit.call_async.assert_called_once()
         n.register.call_async.assert_not_called()
+
+    def test_bins_registered_by_colour_name_at_once(self):
+        # Red / green / blue (OpenCV hue 0 / 60 / 120): each bin is registered under its
+        # name as soon as it is confirmed, before any block is seen.
+        n = self.make()
+        bridge.RegisterBin.Request.reset_mock()
+        for h, x in ((178.0, 0.6), (61.0, 1.2), (118.0, 1.8)):
+            n.on_detections(self.detections(type_='Bin', h=h, x=x, n=2))
+        n.report()
+        names = sorted(c.kwargs['color'] for c in bridge.RegisterBin.Request.call_args_list)
+        self.assertEqual(names, ['blue', 'green', 'red'])
+        n.submit.call_async.assert_not_called()
+
+    def test_block_submitted_under_its_colour_name(self):
+        n = self.make()
+        bridge.Target.reset_mock()
+        n.on_detections(self.detections(h=3.0, n=2))     # a red block
+        n.report()
+        self.assertEqual(bridge.Target.call_args_list[0].kwargs['color'], 'red')
+
+    def test_unnamed_colour_block_keeps_its_track_id(self):
+        n = self.make()
+        bridge.Target.reset_mock()
+        n.on_detections(self.detections(h=30.0, n=2))    # yellow: not one of the colours
+        n.report()
+        kwargs = bridge.Target.call_args_list[0].kwargs
+        self.assertEqual(kwargs['color'], kwargs['object_id'])
 
     def test_missing_tf_skips_detection(self):
         n = self.make()

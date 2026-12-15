@@ -39,7 +39,7 @@ class ApproachConfig:
     @param angle_step_deg    Approach-direction search step (degrees).
     @param free_threshold    Highest occupancy value still treated as free.
     """
-    length_m: float = 0.425        # robot footprint (MEASURE, same as nav2_params.yaml)
+    length_m: float = 0.425        # default only: perception_bridge.yaml has the measured 0.43
     width_m: float = 0.448
     padding_m: float = 0.02        # same as nav2 footprint_padding
     arm_x_m: float = 0.15          # MEASURE with Mitesha: arm base ahead of base_footprint
@@ -79,8 +79,9 @@ class Approach:
         return self.standoff - cfg.arm_x_m
 
 
-def footprint_free(grid: Grid, x, y, yaw, cfg: ApproachConfig, target=None):
-    """True if every map cell under the padded footprint is known free."""
+def footprint_free(grid: Grid, x, y, yaw, cfg: ApproachConfig, target=None, avoid=()):
+    """True if every map cell under the padded footprint is known free, and the footprint
+    is clear of the target's keep-out disc and of every (x, y, radius) in `avoid`."""
     half_l = cfg.length_m / 2 + cfg.padding_m
     half_w = cfg.width_m / 2 + cfg.padding_m
     step = grid.resolution / 2
@@ -94,6 +95,8 @@ def footprint_free(grid: Grid, x, y, yaw, cfg: ApproachConfig, target=None):
             px, py = x + lx * c - ly * s, y + lx * s + ly * c
             if target is not None and hypot(px - target[0], py - target[1]) < cfg.keepout_radius_m:
                 return False
+            if any(hypot(px - ax, py - ay) < ar for ax, ay, ar in avoid):
+                return False
             cx, cy = grid.cell(px, py)
             if not grid.in_bounds(cx, cy):
                 return False
@@ -103,8 +106,13 @@ def footprint_free(grid: Grid, x, y, yaw, cfg: ApproachConfig, target=None):
     return True
 
 
-def plan_approach(grid: Grid, target_xy, robot_xy, cfg: ApproachConfig = ApproachConfig()):
-    """Best parking pose facing target_xy, or None if RQ1.2.1/RQ1.3.1 cannot be met."""
+def plan_approach(grid: Grid, target_xy, robot_xy, cfg: ApproachConfig = ApproachConfig(),
+                  avoid=()):
+    """Best parking pose facing target_xy, or None if RQ1.2.1/RQ1.3.1 cannot be met.
+
+    @param avoid  [(x, y, radius)] of other objects that are not in the map (bins and
+                  podiums lower than the lidar plane): the footprint stays clear of them.
+    """
     tx, ty = target_xy
     if cfg.min_standoff > cfg.max_standoff:
         return None  # geometry alone breaks the 250 mm limit: arm mounted too far back
@@ -117,7 +125,7 @@ def plan_approach(grid: Grid, target_xy, robot_xy, cfg: ApproachConfig = Approac
         for a in directions:
             x, y = tx + standoff * cos(a), ty + standoff * sin(a)
             yaw = atan2(ty - y, tx - x)  # face the object
-            if footprint_free(grid, x, y, yaw, cfg, target_xy):
+            if footprint_free(grid, x, y, yaw, cfg, target_xy, avoid):
                 return Approach(x, y, yaw, standoff)
         standoff += cfg.standoff_step_m
     return None

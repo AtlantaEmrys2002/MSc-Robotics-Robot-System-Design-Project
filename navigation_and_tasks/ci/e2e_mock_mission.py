@@ -2,7 +2,8 @@
 mock_mission.launch.py` is up. Starts the mission and waits for the scheduler to finish.
 
 Passes when the scheduler reaches COMPLETED with outcome all_delivered and explore_lite
-(not the legacy explorer) drove the search. Used by .github/workflows/ros-jazzy.yml;
+(not the legacy explorer) drove the search. Used by .github/workflows/ros-jazzy.yml
+(team repository: navigation-ros-jazzy.yml at its root);
 can also be run by hand on the lab PC:
     python3 ci/e2e_mock_mission.py --timeout 900
 """
