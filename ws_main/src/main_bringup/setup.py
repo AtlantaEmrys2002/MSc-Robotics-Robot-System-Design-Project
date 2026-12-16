@@ -57,6 +57,7 @@ setup(
         'console_scripts': [
             'detected_obj_pose = main_bringup.detected_obj_pose:main',
             'mission_sequencer = main_bringup.mission_sequencer:main',
+            'mission_dashboard = main_bringup.mission_dashboard:main',
         ],
     },
 )
