@@ -7,8 +7,6 @@
   <license>TODO</license>
   <buildtool_depend>ament_python</buildtool_depend>
   <exec_depend>leo_description</exec_depend>
-  <exec_depend>leo_description</exec_depend>
-  <exec_depend>mycobot_description</exec_depend>
   <exec_depend>leo_rover_navigation</exec_depend>
   <exec_depend>leo_task_scheduler</exec_depend>
   <exec_depend>leo_task_interfaces</exec_depend>

@@ -2,7 +2,7 @@
 
 The short version of how to test the navigation part: SLAM, SLAM + navigation,
 SLAM + navigation + exploration, the Gazebo simulation and the whole robot. In the team
-repository everything below is in `navigation_and_tasks/`.
+repository everything below is in `ws_navigation/`.
 
 - Full checklist with set-up, pass criteria and a results table: [test-procedure.md](test-procedure.md)
 - Build and usage guide: [testing-and-usage.md](testing-and-usage.md)
@@ -14,7 +14,7 @@ From the team repository root, after each `git pull`:
 ```bash
 cd ~/team-repo && git pull
 source /opt/ros/jazzy/setup.bash
-colcon build --symlink-install --base-paths navigation_and_tasks
+colcon build --symlink-install --base-paths ws_navigation
 source install/setup.bash          # in every new terminal
 ```
 

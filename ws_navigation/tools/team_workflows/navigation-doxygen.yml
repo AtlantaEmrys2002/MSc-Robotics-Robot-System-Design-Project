@@ -1,6 +1,6 @@
 # Team repository copy of .github/workflows/doxygen.yml (Shine574269/leo-rover-navigation),
-# without the GitHub Pages deployment. Installed by tools/sync_to_team_repo.sh; __NAV__ is
-# replaced by the folder of navigation_and_tasks in the team repository.
+# without the GitHub Pages deployment. Installed by tools/sync_to_team_repo.sh with the
+# team repository's navigation folder filled in (here: __NAV__).
 name: Navigation – Doxygen
 on:
   push:

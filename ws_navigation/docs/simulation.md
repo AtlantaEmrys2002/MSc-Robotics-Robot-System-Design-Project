@@ -50,8 +50,8 @@ colcon build
 source install/setup.bash
 ```
 
-In the team repository, build from its root with `colcon build --base-paths navigation_and_tasks`;
-`leo_mission_sim` is in `navigation_and_tasks/src/leo_mission_sim`.
+In the team repository, build from its root with `colcon build --base-paths ws_navigation`;
+`leo_mission_sim` is in `ws_navigation/src/leo_mission_sim`.
 
 Optional, for the markers in Gazebo: `python3-gz-transport13` (Python bindings of
 gz-transport). Without it target_viz logs one warning and the markers are only in RViz.
@@ -78,7 +78,10 @@ SURVEYING_BINS`). Then:
 
 Arguments: `obstacles:=true` (arena with narrow gaps), `rviz:=false`, `gz_gui:=false` (headless Gazebo, faster), `auto_start:=false`
 (then `ros2 service call /task_scheduler/start std_srvs/srv/Trigger '{}'`),
-`gazebo_markers:=false`, `explorer:=legacy`, `layout:=/path/to/other_layout.yaml`.
+`gazebo_markers:=false`, `explorer:=legacy`, `layout:=/path/to/other_layout.yaml`,
+`arm:=auto|true|false` (the myCobot 280 Pi model with gripper from `mycobot_description`; `auto`,
+the default, uses it when that package is built and sourced, otherwise a simple placeholder;
+its joints take position commands on `/arm/joint1..6/cmd_pos` and `/arm/gripper_left|right/cmd_pos`).
 
 Useful while it runs:
 

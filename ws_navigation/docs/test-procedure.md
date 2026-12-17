@@ -13,7 +13,7 @@ criterion; record every attempt in the [results table](#results-table).
 ## Test scripts (`leo_nav_tests`)
 
 Five tests have a script that drives the test, measures and prints PASS / FAIL. Build the
-package with the others (`colcon build --base-paths navigation_and_tasks`), then:
+package with the others (`colcon build --base-paths ws_navigation`), then:
 
 | Script | Test | What it does |
 | --- | --- | --- |

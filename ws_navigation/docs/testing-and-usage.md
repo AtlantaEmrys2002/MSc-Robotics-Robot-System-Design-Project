@@ -12,7 +12,7 @@ started once the previous one works.
 | [3. Real robot](#3-real-robot) | SLAM + Nav2, then exploration, then the full mission | Leo Rover, NUC, lidar |
 
 Paths below are relative to this repository. In the team repository the same files are in
-`navigation_and_tasks/` (for example `navigation_and_tasks/docs/testing-and-usage.md`).
+`ws_navigation/` (for example `ws_navigation/docs/testing-and-usage.md`).
 
 ## Packages
 
@@ -29,7 +29,7 @@ Paths below are relative to this repository. In the team repository the same fil
 
 ### Team repository (lab computers)
 
-Build from the repository root. `--base-paths navigation_and_tasks` builds only these
+Build from the repository root. `--base-paths ws_navigation` builds only these
 packages, so the build does not depend on the other folders:
 
 ```bash
@@ -37,8 +37,8 @@ git clone https://github.com/AtlantaEmrys2002/MSc-Robotics-Robot-System-Design-P
 cd ~/team-repo
 git pull
 source /opt/ros/jazzy/setup.bash
-rosdep install --from-paths navigation_and_tasks/src --ignore-src -r -y    # once; needs sudo
-colcon build --symlink-install --base-paths navigation_and_tasks
+rosdep install --from-paths ws_navigation/src --ignore-src -r -y    # once; needs sudo
+colcon build --symlink-install --base-paths ws_navigation
 source install/setup.bash
 ```
 

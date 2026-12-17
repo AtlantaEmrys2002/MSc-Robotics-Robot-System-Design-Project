@@ -1,6 +1,6 @@
 # Team repository copy of .github/workflows/ros-jazzy.yml (Shine574269/leo-rover-navigation).
-# Installed by tools/sync_to_team_repo.sh; __NAV__ is replaced by the folder of
-# navigation_and_tasks in the team repository. Edit it there, not in the team repository.
+# Installed by tools/sync_to_team_repo.sh with the team repository's navigation folder
+# filled in (here: __NAV__). Edit it there, not in the team repository.
 name: Navigation – ROS 2 Jazzy mock mission
 on:
   push:
