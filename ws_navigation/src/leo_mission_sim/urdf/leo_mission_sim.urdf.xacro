@@ -1,11 +1,43 @@
 <?xml version="1.0"?>
+<!--
+  Team 8 Leo Rover for the Gazebo mission simulation (Gazebo Harmonic, ROS 2 Jazzy).
+
+  Official Leo Rover description (leo_description) plus what the real robot carries:
+    * RPLIDAR A2M12 on a mast in the middle (frame "laser", topic /scan), 360 deg, 0.2-12 m
+    * RGB-D camera at the front (frames camera_link / camera_color_optical_frame, topics
+      /camera/image, /camera/depth_image, /camera/camera_info), 69 deg horizontal field of
+      view like the coverage gate assumes (explore_lite.yaml camera_fov_deg)
+    * the myCobot 280 Pi with its adaptive gripper above the body front (with_arm:=true, needs
+      mycobot_description; joints driven by Gazebo position controllers on
+      /arm/joint1..6/cmd_pos and /arm/gripper_left|right/cmd_pos, model by Elkiya), or
+      otherwise a simple visual placeholder in the same place
+  and the Gazebo plugins of the official Leo simulator (diff drive on /cmd_vel), without its
+  distorted RGB camera.
+
+  Odometry: the diff drive's wheel odometry is wrong for this skid-steer robot (in Gazebo the
+  body turns less than the wheel speeds say, so the odometry over-counts every turn and the
+  SLAM map rotates). The odometry (/odom, odom -> base_footprint on /tf) therefore comes from
+  Gazebo's OdometryPublisher (the true pose, optional noise: odom_noise), and the diff drive's
+  own odometry goes to topics that are not bridged. On the real robot it is LeoOS's wheel
+  odometry (and the IMU with ekf:=true), which has to be checked there.
+
+  MEASURED (9 Dec 2026): lidar centre 0.069 m ahead of base_link (0.058 m behind the body
+  front, which is 0.088 m behind the tyre front; robot 0.43 m long), scan plane about 0.23 m above
+  the floor. The arm is PLANNED above the body front (0.127 m ahead), on a plate over the
+  lidar. The camera (D435) is on the same board in front of the arm base; its fore-aft position
+  and tilt are estimates (MEASURE, Elkiya). Keep all in line with the real URDF.
+-->
 <robot xmlns:xacro="http://ros.org/wiki/xacro" name="leo_mission_sim">
 
+  <!-- Lidar above base_link [m]: scan plane 0.225-0.235 m above the floor (MEASURE); base_link is
+       0.198 m above the floor. -->
   <xacro:arg name="lidar_z" default="0.032"/>
-  <xacro:arg name="lidar_x" default="0.069"/>
-  <xacro:arg name="odom_noise" default="0.0"/>
-  <xacro:arg name="arm_x" default="0.127"/>
-  <xacro:arg name="arm_z" default="0.111"/>
+  <xacro:arg name="lidar_x" default="0.069"/>     <!-- lidar ahead of base_link [m], MEASURED -->
+  <xacro:arg name="odom_noise" default="0.0"/>    <!-- odometry noise std dev (m/s, rad/s) -->
+  <!-- myCobot model (true needs mycobot_description; sim_mission.launch.py sets it) -->
+  <xacro:arg name="with_arm" default="false"/>
+  <xacro:arg name="arm_x" default="0.127"/>       <!-- arm base ahead of base_link [m], PLANNED -->
+  <xacro:arg name="arm_z" default="0.111"/>       <!-- arm base above base_link [m] -->
 
   <xacro:include filename="$(find leo_description)/urdf/macros.xacro"/>
 
@@ -38,6 +70,23 @@
     <origin xyz="$(arg lidar_x) 0 $(arg lidar_z)"/>
   </joint>
 
+  <!-- myCobot placeholder above the lidar (visual only, driving pose) when the real model is
+       not used -->
+  <xacro:unless value="$(arg with_arm)">
+    <link name="arm_placeholder">
+      <visual>
+        <origin xyz="0 0 0.08"/>
+        <geometry><box size="0.06 0.06 0.16"/></geometry>
+        <material name="white"><color rgba="0.9 0.9 0.9 1"/></material>
+      </visual>
+    </link>
+    <joint name="arm_placeholder_joint" type="fixed">
+      <parent link="laser"/>
+      <child link="arm_placeholder"/>
+      <origin xyz="0.058 0 0.03"/>   <!-- above the body front: 0.127 m ahead of base_link -->
+    </joint>
+  </xacro:unless>
+
   <!-- ===== RGB-D camera ===== -->
   <link name="camera_link">
     <visual>
@@ -48,6 +97,10 @@
   <joint name="rgbd_camera_joint" type="fixed">
     <parent link="base_link"/>
     <child link="camera_link"/>
+    <!-- Intel RealSense D435 on the board, directly in front of the arm base (9 Dec 2026):
+         lens centre 0.304 m above the floor (board top 0.279 m + 1.2 cm + half the 2.5 cm
+         body), mounted level on its bracket. Fore-aft position ESTIMATED: about 4 cm behind
+         the tyre front. MEASURE position and tilt once mounted. -->
     <origin xyz="0.175 0 0.106" rpy="0 0 0"/>
   </joint>
   <link name="camera_color_optical_frame"/>
@@ -57,7 +110,8 @@
     <origin xyz="0 0 0" rpy="${-pi/2} 0 ${-pi/2}"/>
   </joint>
 
-  <!-- ===== Gazebo Friction ===== -->
+  <!-- ===== Gazebo ===== -->
+  <!-- Contact friction as in the official Leo simulator (wheel slip lets it skid-steer). -->
   <xacro:macro name="wheel_friction" params="link">
     <gazebo reference="${link}">
       <collision>
@@ -97,7 +151,6 @@
   <xacro:body_friction link="rocker_L_link"/>
   <xacro:body_friction link="rocker_R_link"/>
 
-  <!-- ===== Gazebo Sensors ===== -->
   <gazebo reference="laser">
     <sensor name="rplidar" type="gpu_lidar">
       <topic>scan</topic>
@@ -136,10 +189,10 @@
       <always_on>1</always_on>
       <visualize>false</visualize>
       <camera>
-        <horizontal_fov>1.204</horizontal_fov>
+        <horizontal_fov>1.204</horizontal_fov>  <!-- 69 deg: D435 colour camera -->
         <image>
           <width>640</width>
-          <height>360</height>
+          <height>360</height>   <!-- 16:9: 69 x 42 deg like the D435 colour camera -->
           <format>R8G8B8</format>
         </image>
         <clip>
@@ -148,7 +201,7 @@
         </clip>
         <depth_camera>
           <clip>
-            <near>0.28</near>
+            <near>0.28</near>   <!-- D435: no depth closer than about 0.28 m -->
             <far>10.0</far>
           </clip>
         </depth_camera>
@@ -170,7 +223,6 @@
     </sensor>
   </gazebo>
 
-  <!-- ===== Base Joint States, DiffDrive & Odometry ===== -->
   <gazebo>
     <plugin filename="gz-sim-joint-state-publisher-system"
             name="gz::sim::systems::JointStatePublisher">
@@ -178,6 +230,7 @@
     </plugin>
   </gazebo>
 
+  <!-- Same drive settings as the official Leo simulator (leo_description leo_gazebo). -->
   <gazebo>
     <plugin filename="gz-sim-diff-drive-system" name="gz::sim::systems::DiffDrive">
       <left_joint>wheel_FL_joint</left_joint>
@@ -190,6 +243,7 @@
       <child_frame_id>base_footprint</child_frame_id>
       <odom_publish_frequency>20</odom_publish_frequency>
       <topic>cmd_vel</topic>
+      <!-- wheel odometry, not bridged (see the note at the top) -->
       <odom_topic>diff_drive/odom</odom_topic>
       <tf_topic>diff_drive/tf</tf_topic>
       <max_linear_acceleration>2.5</max_linear_acceleration>
@@ -199,6 +253,7 @@
     </plugin>
   </gazebo>
 
+  <!-- Odometry from the simulated true pose: /odom and odom -> base_footprint on /tf. -->
   <gazebo>
     <plugin filename="gz-sim-odometry-publisher-system"
             name="gz::sim::systems::OdometryPublisher">
@@ -212,64 +267,36 @@
     </plugin>
   </gazebo>
 
-  <!-- ===== myCobot 280 Pi + Adaptive Gripper ===== -->
-  <xacro:include filename="$(find mycobot_description)/urdf/mycobot_280_pi/mycobot_280_pi.urdf"/>
+  <!-- ===== myCobot 280 Pi + adaptive gripper (with_arm:=true) ===== -->
+  <xacro:if value="$(arg with_arm)">
+    <xacro:include filename="$(find mycobot_description)/urdf/mycobot_280_pi/mycobot_280_pi.urdf"/>
 
-  <joint name="leo_to_mycobot_joint" type="fixed">
-    <parent link="base_link"/>
-    <child link="g_base"/>
-    <origin xyz="$(arg arm_x) 0.0 $(arg arm_z)" rpy="0 0 0"/>
-  </joint>
+    <joint name="leo_to_mycobot_joint" type="fixed">
+      <parent link="base_link"/>
+      <child link="g_base"/>
+      <origin xyz="$(arg arm_x) 0.0 $(arg arm_z)" rpy="0 0 0"/>
+    </joint>
 
-  <gazebo>
-    <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
-      <joint_name>joint2_to_joint1</joint_name>
-      <topic>/arm/joint1/cmd_pos</topic>
-      <initial_position>0.0</initial_position>
-      <p_gain>50</p_gain><i_gain>0.1</i_gain><d_gain>1.0</d_gain>
-    </plugin>
-    <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
-      <joint_name>joint3_to_joint2</joint_name>
-      <topic>/arm/joint2/cmd_pos</topic>
-      <initial_position>0.0</initial_position>
-      <p_gain>50</p_gain><i_gain>0.1</i_gain><d_gain>1.0</d_gain>
-    </plugin>
-    <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
-      <joint_name>joint4_to_joint3</joint_name>
-      <topic>/arm/joint3/cmd_pos</topic>
-      <initial_position>0.0</initial_position>
-      <p_gain>50</p_gain><i_gain>0.1</i_gain><d_gain>1.0</d_gain>
-    </plugin>
-    <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
-      <joint_name>joint5_to_joint4</joint_name>
-      <topic>/arm/joint4/cmd_pos</topic>
-      <initial_position>0.0</initial_position>
-      <p_gain>50</p_gain><i_gain>0.1</i_gain><d_gain>1.0</d_gain>
-    </plugin>
-    <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
-      <joint_name>joint6_to_joint5</joint_name>
-      <topic>/arm/joint5/cmd_pos</topic>
-      <initial_position>0.0</initial_position>
-      <p_gain>30</p_gain><i_gain>0.1</i_gain><d_gain>0.5</d_gain>
-    </plugin>
-    <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
-      <joint_name>joint6output_to_joint6</joint_name>
-      <topic>/arm/joint6/cmd_pos</topic>
-      <initial_position>0.0</initial_position>
-      <p_gain>20</p_gain><i_gain>0.05</i_gain><d_gain>0.3</d_gain>
-    </plugin>
-    <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
-      <joint_name>gripper_controller</joint_name>
-      <topic>/arm/gripper_left/cmd_pos</topic>
-      <initial_position>0.0</initial_position>
-      <p_gain>10</p_gain><i_gain>0.01</i_gain><d_gain>0.1</d_gain>
-    </plugin>
-    <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
-      <joint_name>gripper_right_controller</joint_name>
-      <topic>/arm/gripper_right/cmd_pos</topic>
-      <initial_position>0.0</initial_position>
-      <p_gain>10</p_gain><i_gain>0.01</i_gain><d_gain>0.1</d_gain>
-    </plugin>
-  </gazebo>
+    <!-- One position controller per joint; the commands come over the ros_gz bridge. -->
+    <xacro:macro name="arm_joint_controller" params="joint topic p i d">
+      <plugin filename="gz-sim-joint-position-controller-system"
+              name="gz::sim::systems::JointPositionController">
+        <joint_name>${joint}</joint_name>
+        <topic>${topic}</topic>
+        <initial_position>0.0</initial_position>
+        <p_gain>${p}</p_gain><i_gain>${i}</i_gain><d_gain>${d}</d_gain>
+      </plugin>
+    </xacro:macro>
+    <gazebo>
+      <xacro:arm_joint_controller joint="joint2_to_joint1" topic="/arm/joint1/cmd_pos" p="50" i="0.1" d="1.0"/>
+      <xacro:arm_joint_controller joint="joint3_to_joint2" topic="/arm/joint2/cmd_pos" p="50" i="0.1" d="1.0"/>
+      <xacro:arm_joint_controller joint="joint4_to_joint3" topic="/arm/joint3/cmd_pos" p="50" i="0.1" d="1.0"/>
+      <xacro:arm_joint_controller joint="joint5_to_joint4" topic="/arm/joint4/cmd_pos" p="50" i="0.1" d="1.0"/>
+      <xacro:arm_joint_controller joint="joint6_to_joint5" topic="/arm/joint5/cmd_pos" p="30" i="0.1" d="0.5"/>
+      <xacro:arm_joint_controller joint="joint6output_to_joint6" topic="/arm/joint6/cmd_pos" p="20" i="0.05" d="0.3"/>
+      <xacro:arm_joint_controller joint="gripper_controller" topic="/arm/gripper_left/cmd_pos" p="10" i="0.01" d="0.1"/>
+      <xacro:arm_joint_controller joint="gripper_right_controller" topic="/arm/gripper_right/cmd_pos" p="10" i="0.01" d="0.1"/>
+    </gazebo>
+  </xacro:if>
 
 </robot>

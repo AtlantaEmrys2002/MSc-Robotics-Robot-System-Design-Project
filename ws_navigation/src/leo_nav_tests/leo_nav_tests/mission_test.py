@@ -35,7 +35,7 @@ from std_srvs.srv import Trigger
 
 from . import checks
 from .checks import FAIL, PASS, MissionRecorder
-from .common import PoseSource, confirm, line, save, spin_for
+from .common import PoseSource, confirm, line, save, spin_for, wait_until
 
 
 def call(executor, client, timeout=10.0):
@@ -65,6 +65,8 @@ def main(argv=None):
     parser.add_argument('--frame', default='map')
     parser.add_argument('--base-frame', default='base_footprint')
     parser.add_argument('--yes', action='store_true')
+    parser.add_argument('--wait', type=float, default=20.0,
+                        help='seconds to wait for the status topic at the start')
     parser.add_argument('--results', default='~/nav_test_results')
     args = parser.parse_args(remove_ros_args(argv or sys.argv)[1:])
 
@@ -112,8 +114,8 @@ def main(argv=None):
     start = node.create_client(Trigger, '/task_scheduler/start')
     stop = node.create_client(Trigger, '/task_scheduler/stop')
 
-    spin_for(executor, 2.0)
-    if not rec.states:
+    # Discovery between nodes can take several seconds (seen in CI: 2 s was too short).
+    if not wait_until(executor, lambda: bool(rec.states), args.wait):
         line(FAIL, 'no /task_scheduler/status: is mission.launch.py running?')
         return 1
     if not args.no_start:

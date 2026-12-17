@@ -203,7 +203,7 @@ ros2 run leo_task_scheduler scheduler --ros-args \
   --params-file /absolute/path/to/scheduler.yaml
 ```
 
-(In the team repository: from its root, with `colcon build --symlink-install --base-paths navigation_and_tasks`.)
+(In the team repository: from its root, with `colcon build --symlink-install --base-paths ws_navigation`.)
 
 Parameters are in the package's `config/scheduler.example.yaml`; `expected_targets` is 3 (C10) and no colours need configuring. In simulation add `-p use_sim_time:=true`.
 

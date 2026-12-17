@@ -27,7 +27,7 @@ from rclpy.utilities import remove_ros_args
 from std_msgs.msg import Bool, String
 
 from .checks import FAIL, PASS, ExplorationRecorder
-from .common import PoseSource, confirm, line, save, spin_for
+from .common import PoseSource, confirm, line, save, spin_for, wait_until
 
 
 def main(argv=None):
@@ -45,6 +45,8 @@ def main(argv=None):
     parser.add_argument('--frame', default='map')
     parser.add_argument('--base-frame', default='base_footprint')
     parser.add_argument('--yes', action='store_true')
+    parser.add_argument('--wait', type=float, default=20.0,
+                        help='seconds to wait for the status topic at the start')
     parser.add_argument('--results', default='~/nav_test_results')
     args = parser.parse_args(remove_ros_args(argv or sys.argv)[1:])
 
@@ -65,8 +67,8 @@ def main(argv=None):
     node.create_subscription(String, '/explore_coverage/status', on_status, 10)
     resume = node.create_publisher(Bool, '/explore/resume', 10)
 
-    spin_for(executor, 2.0)
-    if not last:
+    # Discovery between nodes can take several seconds (seen in CI: 2 s was too short).
+    if not wait_until(executor, lambda: bool(last), args.wait):
         line(FAIL, 'no /explore_coverage/status: is exploration_test.launch.py running?')
         return 1
     if not args.no_start:

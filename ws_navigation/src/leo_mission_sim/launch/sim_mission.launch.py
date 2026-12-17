@@ -3,27 +3,27 @@
     ros2 launch leo_mission_sim sim_mission.launch.py
 
 Starts:
-- Gazebo with the arena generated from config/layout.yaml (world_gen.py)
-- the Team 8 Leo Rover + myCobot 280 Pi (urdf/leo_mission_sim.urdf.xacro): lidar /scan,
-    RGB-D camera, diff drive, 6-DOF arm + gripper; robot_state_publisher; ros_gz bridges
-    (Gazebo /odom is published as /wheel_odom_with_covariance, the LeoOS topic the
-    navigation config uses)
-- leo_rover_navigation navigation.launch.py: laser filter, slam_toolbox, Nav2
-- leo_task_scheduler mission.launch.py: scheduler (bin survey, exploration, delivery),
+  * Gazebo with the arena generated from config/layout.yaml (world_gen.py)
+  * the Team 8 Leo Rover (urdf/leo_mission_sim.urdf.xacro): lidar /scan, RGB-D camera,
+    diff drive and the myCobot 280 Pi with gripper (arm:=auto: when mycobot_description is
+    installed, otherwise a placeholder); robot_state_publisher; ros_gz bridges (Gazebo /odom
+    is published as /wheel_odom_with_covariance, the LeoOS topic the navigation config uses)
+  * leo_rover_navigation navigation.launch.py: laser filter, slam_toolbox, Nav2
+  * leo_task_scheduler mission.launch.py: scheduler (bin survey, exploration, delivery),
     explore_lite + coverage gate, perception bridge, nav_logger, target_viz
-- SIMULATION-ONLY stand-ins: sim_detector (camera -> /perception/detections),
+  * SIMULATION-ONLY stand-ins: sim_detector (camera -> /perception/detections),
     sim_arm (/manipulate_object), sim_start (presses start once everything is ready)
-- RViz
+  * RViz
 
 Arena: config/layout.yaml (open, default) or obstacles:=true for config/layout_obstacles.yaml
 (narrow gaps); any other file with layout:=<yaml>.
 Arguments: layout:=<yaml>, obstacles:=false, rviz:=true, gz_gui:=true, auto_start:=true,
-gazebo_markers:=true, explorer:=explore_lite|legacy.
+gazebo_markers:=true, explorer:=explore_lite|legacy, arm:=auto|true|false.
 Use a separate ROS_DOMAIN_ID from the real robot.
 """
 import os
 
-from ament_index_python.packages import get_package_share_directory
+from ament_index_python.packages import get_package_share_directory, PackageNotFoundError
 from launch import LaunchDescription
 from launch.actions import (DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction,
                             TimerAction)
@@ -36,7 +36,6 @@ import yaml
 
 from leo_mission_sim.world_gen import build_world, load_layout
 
-
 BRIDGED = [
     '/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock',
     '/cmd_vel@geometry_msgs/msg/Twist]gz.msgs.Twist',
@@ -48,16 +47,25 @@ BRIDGED = [
     '/camera/image@sensor_msgs/msg/Image[gz.msgs.Image',
     '/camera/depth_image@sensor_msgs/msg/Image[gz.msgs.Image',
     '/camera/camera_info@sensor_msgs/msg/CameraInfo[gz.msgs.CameraInfo',
-    # myCobot 280 Pi + Adaptive Gripper joint position commands (ROS 2 -> Gazebo)
-    '/arm/joint1/cmd_pos@std_msgs/msg/Float64]gz.msgs.Double',
-    '/arm/joint2/cmd_pos@std_msgs/msg/Float64]gz.msgs.Double',
-    '/arm/joint3/cmd_pos@std_msgs/msg/Float64]gz.msgs.Double',
-    '/arm/joint4/cmd_pos@std_msgs/msg/Float64]gz.msgs.Double',
-    '/arm/joint5/cmd_pos@std_msgs/msg/Float64]gz.msgs.Double',
-    '/arm/joint6/cmd_pos@std_msgs/msg/Float64]gz.msgs.Double',
-    '/arm/gripper_left/cmd_pos@std_msgs/msg/Float64]gz.msgs.Double',
-    '/arm/gripper_right/cmd_pos@std_msgs/msg/Float64]gz.msgs.Double',
 ]
+# myCobot 280 Pi + adaptive gripper joint position commands (ROS 2 -> Gazebo), with arm:=true
+ARM_BRIDGED = ['/arm/%s/cmd_pos@std_msgs/msg/Float64]gz.msgs.Double' % joint
+               for joint in ('joint1', 'joint2', 'joint3', 'joint4', 'joint5', 'joint6',
+                             'gripper_left', 'gripper_right')]
+
+
+def arm_share(context):
+    """Share folder of mycobot_description if the arm model is used, else None."""
+    arm = LaunchConfiguration('arm').perform(context)
+    if arm == 'false':
+        return None
+    try:
+        return get_package_share_directory('mycobot_description')
+    except PackageNotFoundError:
+        if arm == 'true':
+            raise RuntimeError('arm:=true needs the mycobot_description package (team '
+                               'repository); build and source it, or use arm:=false')
+        return None
 
 
 def setup(context):
@@ -65,9 +73,6 @@ def setup(context):
     share = get_package_share_directory('leo_mission_sim')
     nav_share = get_package_share_directory('leo_rover_navigation')
     task_share = get_package_share_directory('leo_task_scheduler')
-    mycobot_share = get_package_share_directory('mycobot_description')
-    leo_share = get_package_share_directory('leo_description')
-
     layout_path = LaunchConfiguration('layout').perform(context)
     if not layout_path:
         name = ('layout_obstacles.yaml'
@@ -79,12 +84,17 @@ def setup(context):
     with open(world_path, 'w') as f:
         f.write(build_world(layout))
 
-    # Convert package:// URIs to file:// so Gazebo Harmonic loads .dae meshes properly
-    robot_description = (
-        xacro.process(os.path.join(share, 'urdf', 'leo_mission_sim.urdf.xacro'))
-        .replace('package://mycobot_description', f'file://{mycobot_share}')
-        .replace('package://leo_description', f'file://{leo_share}')
-    )
+    mycobot_share = arm_share(context)
+    robot_description = xacro.process(
+        os.path.join(share, 'urdf', 'leo_mission_sim.urdf.xacro'),
+        mappings={'with_arm': 'true' if mycobot_share else 'false'})
+    # package:// mesh URIs as file:// so that Gazebo Harmonic finds the .dae meshes
+    robot_description = robot_description.replace(
+        'package://leo_description',
+        'file://' + get_package_share_directory('leo_description'))
+    if mycobot_share:
+        robot_description = robot_description.replace(
+            'package://mycobot_description', 'file://' + mycobot_share)
     sim = {'use_sim_time': True}
     gz_args = ('-r ' if LaunchConfiguration('gz_gui').perform(context) == 'true'
                else '-r -s ') + world_path
@@ -102,7 +112,7 @@ def setup(context):
                    '-x', '0', '-y', '0', '-z', '0.05', '-Y', '0'])
     bridge = Node(
         package='ros_gz_bridge', executable='parameter_bridge', name='sim_bridge',
-        output='log', arguments=BRIDGED,
+        output='log', arguments=BRIDGED + (ARM_BRIDGED if mycobot_share else []),
         remappings=[('/odom', '/wheel_odom_with_covariance')],
         parameters=[sim])
 
@@ -168,5 +178,8 @@ def generate_launch_description():
                                           '(needs python3-gz-transport13)'),
         DeclareLaunchArgument('explorer', default_value='explore_lite',
                               choices=['explore_lite', 'legacy']),
+        DeclareLaunchArgument('arm', default_value='auto', choices=['auto', 'true', 'false'],
+                              description='myCobot model: auto = when mycobot_description '
+                                          'is installed'),
         OpaqueFunction(function=setup),
     ])

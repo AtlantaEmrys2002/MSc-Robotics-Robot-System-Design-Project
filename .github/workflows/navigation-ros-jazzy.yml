@@ -1,12 +1,12 @@
 # Team repository copy of .github/workflows/ros-jazzy.yml (Shine574269/leo-rover-navigation).
-# Installed by tools/sync_to_team_repo.sh; navigation_and_tasks is replaced by the folder of
-# navigation_and_tasks in the team repository. Edit it there, not in the team repository.
+# Installed by tools/sync_to_team_repo.sh with the team repository's navigation folder
+# filled in (here: ws_navigation). Edit it there, not in the team repository.
 name: Navigation – ROS 2 Jazzy mock mission
 on:
   push:
-    paths: ['navigation_and_tasks/**', '.github/workflows/navigation-*.yml']
+    paths: ['ws_navigation/**', '.github/workflows/navigation-*.yml']
   pull_request:
-    paths: ['navigation_and_tasks/**', '.github/workflows/navigation-*.yml']
+    paths: ['ws_navigation/**', '.github/workflows/navigation-*.yml']
 jobs:
   jazzy:
     runs-on: ubuntu-24.04
@@ -31,7 +31,7 @@ jobs:
     defaults:
       run:
         shell: bash
-        working-directory: navigation_and_tasks
+        working-directory: ws_navigation
     steps:
       - uses: actions/checkout@v4
       - name: Install dependencies (rosdep)
@@ -90,5 +90,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: mock-mission-log-${{ matrix.explorer }}-still-${{ matrix.still_camera }}-${{ matrix.layout }}
-          path: navigation_and_tasks/launch.log
+          path: ws_navigation/launch.log
           if-no-files-found: ignore

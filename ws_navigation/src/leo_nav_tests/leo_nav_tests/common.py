@@ -92,3 +92,11 @@ def spin_for(executor, seconds):
     end = time.monotonic() + seconds
     while time.monotonic() < end:
         executor.spin_once(timeout_sec=0.05)
+
+
+def wait_until(executor, condition, timeout):
+    """Spin until condition() is true or timeout seconds pass; returns condition()."""
+    end = time.monotonic() + timeout
+    while not condition() and time.monotonic() < end:
+        executor.spin_once(timeout_sec=0.1)
+    return condition()
